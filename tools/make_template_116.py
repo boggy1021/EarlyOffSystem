@@ -41,8 +41,26 @@ GRAY = 0xD9D9D9          # off（和原本手動上的灰色相同）
 DARK = 0xA6A6A6          # 當月沒有的日期
 RED = 0x0000FF           # ▲ 開門班的字（BGR）
 OPT_LAST = 31            # 「選項」A2:A31 是下拉選單的範圍（淡黃底）
+HOL_LAST = 60            # 「選項」C2:D60 是國定假日（日期、名稱）
+NOTE_COL = 6             # 使用說明寫在 F 欄
 
-# 「選項」工作表 C 欄的使用說明（給排班的行政同仁）
+# 國定假日（只要放假日，週六日落在假日的也列，方便對照）。表頭這些日期自動紅字。
+# 116 年：行政院人事行政總處公告（115/05/21）的辦公日曆表，總放假日 121 日、沒有補班；
+# 教師節 9/28 不在連假表裡但也放假（2025 年修法新增），算進去才是 121 日。
+HOLIDAYS = {
+    116: [
+        ('2027-01-01', '開國紀念日'), ('2027-02-04', '除夕前一日'), ('2027-02-05', '除夕'),
+        ('2027-02-06', '春節'), ('2027-02-07', '春節'), ('2027-02-08', '春節'),
+        ('2027-02-09', '春節補假'), ('2027-02-10', '春節補假'), ('2027-02-28', '和平紀念日'),
+        ('2027-03-01', '和平紀念日補假'), ('2027-04-04', '兒童節'), ('2027-04-05', '清明節'),
+        ('2027-04-06', '兒童節補假'), ('2027-04-30', '勞動節補假'), ('2027-05-01', '勞動節'),
+        ('2027-06-09', '端午節'), ('2027-09-15', '中秋節'), ('2027-09-28', '教師節'),
+        ('2027-10-10', '國慶日'), ('2027-10-11', '國慶日補假'), ('2027-10-25', '臺灣光復暨金門古寧頭大捷紀念日'),
+        ('2027-12-24', '行憲紀念日補假'), ('2027-12-25', '行憲紀念日'), ('2027-12-31', '開國紀念日補假（117 年）'),
+    ],
+}
+
+# 「選項」工作表 F 欄的使用說明（給排班的行政同仁）
 NOTES = [
     '【班別下拉選單】',
     '・左邊淡黃色的格子（A2–A31）就是每個月班別格子的下拉選單。',
@@ -52,9 +70,14 @@ NOTES = [
     '・⚠ 新的班別代號（不是改名，是新的時段），提前下班系統和加班費程式不一定讀得懂：新增前請先告訴陳醫師。',
     '・不要改這個分頁的名稱，也不要把淡黃色範圍搬到別的地方。',
     '',
+    '【國定假日】',
+    '・C 欄填日期（例如 2027/1/1）、D 欄填名稱，填在淡綠色範圍裡。填了的日期，各月份表頭的日期和星期會自動變紅字（週六、週日本來就紅）。',
+    '・已預先填好人事行政總處公告的 116 年放假日。換新年度時，把這裡換成新年度的放假日。',
+    '・上方「元旦連假」「春節連假」這類備註仍要自己在各月份第 2、3 列寫。',
+    '',
     '【打班表時】',
     '・用下拉選單選最不會錯。清單以外的字會跳警告：打錯就按「否」重打；支援人員（例如 7-5 換行 名字）按「是」保留。',
-    '・顏色會自動上：off 灰色、11 點開始的班紫色、18:00 以後下班的班橙色、開門班 ▲ 紅字、當月沒有的日期深灰。不用手動塗。',
+    '・顏色會自動上：off 灰色、11 點開始的班紫色、18:00 以後下班的班橙色、開門班 ▲ 紅字、當月沒有的日期深灰、週末與國定假日的日期紅字。不用手動塗。',
     '・星期天已經預先填好 off，有人星期天上班直接改掉即可。',
     '',
     '【人員異動】',
@@ -73,6 +96,61 @@ def rgb(r, g, b):
 
 PURPLE = rgb(222, 205, 240)
 ORANGE = rgb(248, 203, 173)
+
+
+def fill_option_sheet(wb, opt, year, with_choices):
+    """「選項」工作表：A 欄班別下拉選項（淡黃）、C:D 國定假日（淡綠）、F 欄使用說明；以及兩個名稱。
+    with_choices=False 時不動 A 欄（給已經在用的檔案補國定假日）。"""
+    if with_choices:
+        # 下拉選項（不隱藏，2026-12-03 使用者要求）：A2:A(OPT_LAST) 淡黃底是可以改的範圍，
+        # 名稱「班別選項」＝範圍內從上往下連續填了幾格就取幾格（空白格不會出現在選單裡）
+        opt.Range('A1').Value = '班別（下拉選單）'
+        opt.Range('A1').Font.Bold = True
+        rng = opt.Range('A2:A%d' % OPT_LAST)
+        rng.NumberFormat = '@'
+        rng.WrapText = True
+        rng.Interior.Color = rgb(255, 242, 204)
+        rng.Borders.LineStyle = 1
+        for i, c in enumerate(CHOICES, 2):
+            opt.Cells(i, 1).Value = c
+        opt.Columns('A').ColumnWidth = 16
+        wb.Names.Add('班別選項', '=OFFSET(選項!$A$2,0,0,MAX(1,COUNTA(選項!$A$2:$A$%d)),1)' % OPT_LAST)
+    # 國定假日：日期 C、名稱 D
+    opt.Range('C1').Value = '國定假日（日期）'
+    opt.Range('D1').Value = '名稱'
+    opt.Range('C1:D1').Font.Bold = True
+    hol = opt.Range('C2:D%d' % HOL_LAST)
+    hol.Interior.Color = rgb(226, 239, 218)
+    hol.Borders.LineStyle = 1
+    opt.Range('C2:C%d' % HOL_LAST).NumberFormat = 'yyyy/m/d (aaa)'
+    for i, (d, name) in enumerate(HOLIDAYS.get(year, []), 2):
+        y, m, dd = map(int, d.split('-'))
+        opt.Cells(i, 3).Formula = '=DATE(%d,%d,%d)' % (y, m, dd)
+        opt.Cells(i, 3).Value = opt.Cells(i, 3).Value          # 存成日期值，不留公式
+        opt.Cells(i, 4).Value = name
+    opt.Columns('B').ColumnWidth = 3
+    opt.Columns('C').ColumnWidth = 18
+    opt.Columns('D').ColumnWidth = 30
+    opt.Columns('E').ColumnWidth = 3
+    opt.Columns(NOTE_COL).ColumnWidth = 110
+    for i, line in enumerate(NOTES, 1):
+        opt.Cells(i, NOTE_COL).Value = line
+        opt.Cells(i, NOTE_COL).Font.Bold = line.startswith('【')
+    try:
+        wb.Names('國定假日').Delete()
+    except Exception:
+        pass
+    wb.Names.Add('國定假日', '=選項!$C$2:$C$%d' % HOL_LAST)
+
+
+def header_colors(ws):
+    """表頭（日期、星期）週六、週日與「選項」國定假日自動紅字（原本是照來源月份手動塗的）。"""
+    head = ws.Range('B4:AF5')
+    head.Font.ColorIndex = -4105                          # 自動（黑）
+    head.FormatConditions.Delete()
+    fc = head.FormatConditions.Add(
+        XL_EXPRESSION, None, '=AND(B$4<>"",OR(WEEKDAY(B$4,2)>=6,COUNTIF(國定假日,B$4)>0))')
+    fc.Font.Color = RED
 
 
 def main():
@@ -125,26 +203,9 @@ def main():
         for c in ORANGE_CODES:
             colors[c] = (ORANGE, None)
 
-        # 下拉選項放在「選項」工作表（不隱藏，2026-12-03 使用者要求）：A2:A(OPT_LAST) 淡黃底是可以改的範圍，
-        # 下拉選單用名稱「班別選項」＝範圍內從上往下連續填了幾格就取幾格（空白格不會出現在選單裡）
         opt = wb.Worksheets.Add(None, wb.Sheets(wb.Sheets.Count))
         opt.Name = '選項'
-        opt.Range('A1').Value = '班別（下拉選單）'
-        opt.Range('A1').Font.Bold = True
-        rng = opt.Range('A2:A%d' % OPT_LAST)
-        rng.NumberFormat = '@'
-        rng.WrapText = True
-        rng.Interior.Color = rgb(255, 242, 204)
-        rng.Borders.LineStyle = 1
-        for i, c in enumerate(CHOICES, 2):
-            opt.Cells(i, 1).Value = c
-        opt.Columns('A').ColumnWidth = 16
-        opt.Columns('C').ColumnWidth = 100
-        for i, line in enumerate(NOTES, 1):
-            opt.Cells(i, 3).Value = line
-            if line.startswith('【'):
-                opt.Cells(i, 3).Font.Bold = True
-        wb.Names.Add('班別選項', '=OFFSET(選項!$A$2,0,0,MAX(1,COUNTA(選項!$A$2:$A$%d)),1)' % OPT_LAST)
+        fill_option_sheet(wb, opt, year, with_choices=True)
         list_ref = '=班別選項'
 
         for mon in range(1, 13):
@@ -183,12 +244,7 @@ def main():
                 if fg is not None:
                     fc.Font.Color = fg
 
-            # 表頭的週末紅字原本是手動塗的（照來源月份），改成依日期自動：週六、週日紅字
-            head = ws.Range('B4:AF5')
-            head.Font.ColorIndex = -4105                          # 自動（黑）
-            head.FormatConditions.Delete()
-            fc = head.FormatConditions.Add(XL_EXPRESSION, None, '=AND(B$4<>"",WEEKDAY(B$4,2)>=6)')
-            fc.Font.Color = RED
+            header_colors(ws)
 
             # 星期日預先填 off
             for d in range(1, 32):
