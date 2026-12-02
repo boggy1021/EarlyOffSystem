@@ -1,17 +1,23 @@
 /**
  * 「最新班表」：複製 Drive 上的原始排班表（每年一個檔），把已核准的換班、改班寫進複本的格子
- * （黃底＋註解），請假只加淡藍底＋註解、代號不動，存成「NNN年排班表（最新）.xlsx」。
+ * （黃底＋註解），請假只加淡藍底＋註解、代號不動，存成「NNN年排班表_最新.xlsx」。
  * 原始排班表不動（2026-12-01 使用者決定）。加班費專案改讀這個檔。
  *
  * 檔名保留「NNN年」：加班費專案 config.year_file 會把「115年」換成別的年份找跨年的檔。
- * 存放在使用者自己的雲端硬碟（「最新班表資料夾ID」，留白會自動建立「排班表（最新）」）：
+ * 存放在使用者自己的雲端硬碟（「最新班表資料夾ID」，留白會自動建立「最新排班表勿動」）：
  * 原始排班表的資料夾屬於診所帳號，使用者帳號只有檢視權限（2026-12-02 使用者決定）。
  *
  * 什麼時候重產：主管核准異動、每日自動匯入有更新時，會設 Script Property LATEST_DIRTY_KEY；
  * 每 5 分鐘的 cronExpire 看到就重產（產生要 20 秒以上，不放在核准的請求裡）。
  */
 
-var LATEST_FOLDER_NAME = '排班表（最新）';
+// 名稱避開全形符號（2026-12-02 使用者要求）。舊名是「排班表（最新）」／「115年排班表（最新）.xlsx」，
+// 產生時會把舊名的資料夾和檔案改成新名（沿用同一個檔案 ID）。
+var LATEST_FOLDER_NAME = '最新排班表勿動';
+var LATEST_OLD_FOLDER_NAME = '排班表（最新）';
+
+function latestFileName_(roc) { return roc + '年排班表_最新.xlsx'; }
+function latestOldFileName_(roc) { return roc + '年排班表（最新）.xlsx'; }
 
 function markLatestDirty_() {
   PropertiesService.getScriptProperties().setProperty(LATEST_DIRTY_KEY, String(Date.now()));
@@ -76,13 +82,18 @@ function rebuildLatestSchedule_() {
 }
 
 function latestFolder_(cfg) {
-  if (cfg.latestFolderId) return extractDriveId_(cfg.latestFolderId) || cfg.latestFolderId;
+  if (cfg.latestFolderId) {
+    var id = extractDriveId_(cfg.latestFolderId) || cfg.latestFolderId;
+    var folder = DriveApp.getFolderById(id);
+    if (folder.getName() === LATEST_OLD_FOLDER_NAME) folder.setName(LATEST_FOLDER_NAME);   // 只改系統自己建的舊名
+    return id;
+  }
   var f = DriveApp.createFolder(LATEST_FOLDER_NAME);
   setSetting_('最新班表資料夾ID', f.getId());
   return f.getId();
 }
 
-/** 一個年度：複製成 Google 試算表 → 改格子 → 匯出 xlsx → 覆蓋（或新建）「NNN年排班表（最新）.xlsx」。 */
+/** 一個年度：複製成 Google 試算表 → 改格子 → 匯出 xlsx → 覆蓋（或新建）「NNN年排班表_最新.xlsx」。 */
 function writeLatestYear_(src, roc, cells, namesOf, folderId) {
   var tmp = Drive.Files.copy(
     { name: '_tmp_最新班表_' + Date.now(), mimeType: MimeType.GOOGLE_SHEETS }, src.id, { supportsAllDrives: true });
@@ -117,11 +128,11 @@ function writeLatestYear_(src, roc, cells, namesOf, folderId) {
     var blob = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + tmp.id + '/export?format=xlsx', {
       headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }
     }).getBlob();
-    var fname = roc + '年排班表（最新）.xlsx';
+    var fname = latestFileName_(roc);
     blob.setName(fname);
-    var existing = driveFind_(folderId, fname);
+    var existing = driveFind_(folderId, fname) || driveFind_(folderId, latestOldFileName_(roc));
     if (existing) {
-      Drive.Files.update({}, existing.id, blob, { supportsAllDrives: true });
+      Drive.Files.update({ name: fname }, existing.id, blob, { supportsAllDrives: true });
     } else {
       Drive.Files.create({ name: fname, parents: [folderId] }, blob, { supportsAllDrives: true });
     }
