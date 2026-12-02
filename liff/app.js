@@ -502,6 +502,11 @@
     return String(c.code || '').replace('▲ ', '▲');
   }
 
+  // 班表格子：「消RO 11-6」這類兩段的代號分兩行，欄寬才不會被撐開
+  function cellText(c) {
+    return codeText(c).replace(/ +/g, '\n');
+  }
+
   function cellClass(c) {
     return [c.kind ? 'edited' : '', c.leave ? 'leave' : '', c.code === 'off' && !c.leave ? 'off' : '']
       .filter(Boolean).join(' ');
@@ -630,7 +635,7 @@
         return h('tr', { class: p.me ? 'me' : '' }, h('th', { class: 'name' }, p.name), p.cells.map(function (c, j) {
           var day = d.days[j];
           var td = h('td', { class: cellClass(c) + (day.date === d.today ? ' today' : '') },
-            c.leave && c.code !== 'off' ? [codeText(c), h('i', null, '假')] : codeText(c));
+            c.leave && c.code !== 'off' ? [cellText(c), h('i', null, '假')] : cellText(c));
           td.addEventListener('click', function () { showCell(d, p, day, c, td); });
           return td;
         }));

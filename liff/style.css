@@ -138,7 +138,7 @@ table.sched { border-collapse: separate; border-spacing: 0; font-size: 13px; lin
   box-shadow: 1px 0 0 var(--line);
 }
 .sched thead th.name { background: #fafbfc; }
-.sched td { cursor: pointer; }
+.sched td { cursor: pointer; white-space: pre; font-size: 12px; }
 .sched td.off { color: #b6bcc6; font-size: 11px; }
 .sched td.edited { background: #fff2cc; }
 .sched td.leave { background: #ddebf7; }

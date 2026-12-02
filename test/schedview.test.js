@@ -90,6 +90,30 @@ test('格子標記：調整、換班、請假（假別另外放）', () => {
 
 // ── 完整流程 ───────────────────────────────────────────
 
+test('「原始代號」被試算表轉成日期：讀出來換回班別代號，換班不受影響', () => {
+  const { ctx, call, cellOf, shift, hm } = setup();
+  // 模擬沒設純文字格式的試算表：「7-5」「11-5」存成日期（▲ 7-5 不像日期，維持文字）
+  const sh = ctx.sheet_(ctx.TABLES.SCHED);
+  const vals = sh.getDataRange().getValues();
+  const col = vals[0].indexOf('原始代號');
+  vals.forEach((r, i) => {
+    const m = i > 0 && /^(\d{1,2})-(\d{1,2})$/.exec(r[col]);
+    if (m) sh.getRange(i + 1, col + 1).setValue(new Date(2026, +m[1] - 1, +m[2]));
+  });
+  ctx.clearReadCache_();
+  assert.equal(ctx.fixCodeText_('Sun Jul 05 2026 00:00:00 GMT+0800 (台北標準時間)'), '7-5');
+  assert.equal(ctx.fixCodeText_('Thu Nov 05 2026 00:00:00 GMT+0800 (台北標準時間)'), '11-5');
+  assert.equal(ctx.fixCodeText_('消RO 11-6'), '消RO 11-6');
+  const v = call('uE1', 'schedView').data;
+  assert.equal(cellOf(v, '甲', '2026-11-10').code, '7-5');
+  assert.equal(cellOf(v, '乙', '2026-11-10').code, '11-5');
+  assert.equal(cellOf(v, '丁', '2026-11-10').code, '▲ 7-5');
+  const r = call('uE1', 'scApply', { type: '換班', date: '2026-11-10', otherEmpId: 'E2', otherDate: '2026-11-10' });
+  assert.equal(r.data.change.edits[0].to, '11-5');
+  call('uS1', 'scDecide', { id: r.data.change.id, approve: true });
+  assert.equal(hm(shift('E1', '2026-11-10')), '11:00-17:00');
+});
+
 test('當月班表：只看同職稱、照排班表順序、自己那一列、主管與人事組可切換職稱', () => {
   const { call, cellOf } = setup();
   const v = call('uE1', 'schedView');

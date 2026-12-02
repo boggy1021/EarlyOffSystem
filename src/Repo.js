@@ -21,7 +21,7 @@ var TABLES = {
       ['date', '日期', 'date'], ['empId', '員工編號'], ['name', '姓名'],
       ['start', '上班時間', 'time'], ['end', '下班時間', 'time'],
       ['baseStart', '比對上班', 'time'], ['baseEnd', '比對下班', 'time'],
-      ['raw', '原始代號'], ['note', '備註'],
+      ['raw', '原始代號', 'code'], ['note', '備註'],
       ['breakStart', '午休開始', 'time'], ['breakEnd', '午休結束', 'time']
     ]
   },
@@ -124,6 +124,18 @@ function normDateText_(v, disp) {
   return m ? m[1] + '-' + pad2(+m[2]) + '-' + pad2(+m[3]) : '';
 }
 
+/**
+ * 班別代號被試算表轉成日期的補救（2026-12-02 發現）：「原始代號」欄沒設純文字時，「7-5」「11-5」
+ * 會被存成 7/5、11/5 的日期，讀出來變成「Sun Jul 05 2026 00:00:00 GMT+0800 (台北標準時間)」。
+ * 讀的時候換回「7-5」；換班、改班記下的 edits 也可能已經是這種文字，一併換回。
+ */
+function fixCodeText_(s) {
+  var m = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{1,2}) \d{4} \d{2}:\d{2}:\d{2} GMT/.exec(String(s || ''));
+  if (!m) return s;
+  var mon = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1]) / 3 + 1;
+  return mon >= 1 ? mon + '-' + (+m[2]) : s;
+}
+
 function normTimeText_(v, disp) {
   var m = /(\d{1,2}):(\d{2})/.exec(String(disp || v || ''));
   return m ? pad2(+m[1]) + ':' + m[2] : '';
@@ -135,6 +147,7 @@ function readCell_(type, v, disp) {
     case 'time': return normTimeText_(v, disp);
     case 'ts': return isDateValue(v) ? v.getTime() : (v ? new Date(v).getTime() || null : null);
     case 'bool': return v === true || v === 'TRUE' || v === '是';
+    case 'code': return isDateValue(v) ? fmt_(v, 'yyyy-MM-dd').slice(5).split('-').map(Number).join('-') : fixCodeText_(v === null || v === undefined ? '' : String(v).trim());
     default: return v === null || v === undefined ? '' : String(v).trim();
   }
 }
@@ -328,6 +341,7 @@ function shiftsOn_(date) {
 function changeFromRow_(r) {
   var edits = [];
   try { edits = r.edits ? JSON.parse(r.edits) : []; } catch (e) { edits = []; }
+  edits.forEach(function (e) { e.from = fixCodeText_(e.from); e.to = fixCodeText_(e.to); });
   return {
     _row: r._row, id: r.id, type: r.type, empId: r.empId, name: r.name, date: r.date, dateTo: r.dateTo,
     otherEmpId: r.otherEmpId, otherName: r.otherName, otherDate: r.otherDate, edits: edits,

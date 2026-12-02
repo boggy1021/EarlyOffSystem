@@ -274,6 +274,9 @@ function replaceMonth_(ym, rows) {
   var last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, header.length).clearContent();
   if (all.length) {
+    // 「原始代號」一定要是純文字，不然「7-5」會被試算表轉成 7/5 的日期（2026-12-02 發現）
+    var rawCol = header.indexOf('原始代號') + 1;
+    if (rawCol > 0) sh.getRange(2, rawCol, all.length, 1).setNumberFormat('@');
     sh.getRange(2, 1, all.length, header.length)
       .setValues(all.map(function (o) { return toRowArray_(TABLES.SCHED, header, o); }));
   }
