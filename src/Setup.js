@@ -11,7 +11,41 @@ function onOpen() {
     .addItem('安裝自動排程（逾時檢查、每日匯入班表）', 'installTriggers')
     .addItem('立即執行一次自動匯入', 'menuRunAutoImport')
     .addItem('立即產生最新班表（含換班、改班、請假標示）', 'menuRebuildLatest')
+    .addSeparator()
+    .addItem('速度測試（看哪裡比較慢）', 'menuSpeedTest')
     .addToUi();
+}
+
+/** 速度測試：每張表讀一次的時間，以及「我的班表與申請」「班表」頁在伺服器上要花多久（2026-12-02）。 */
+function menuSpeedTest() {
+  var lines = [], t0, emp;
+  var time = function (label, fn) {
+    t0 = Date.now();
+    var out = fn();
+    lines.push(label + '：' + (Date.now() - t0) + ' ms');
+    return out;
+  };
+  Object.keys(TABLES).forEach(function (k) {
+    var t = TABLES[k], n = 0;
+    time(t.name, function () { n = readAllFromSheet_(t).length; return n; });
+    lines[lines.length - 1] += '（' + n + ' 列）';
+  });
+  lines.push('');
+  emp = employees_().filter(function (e) {
+    return e.bindStatus === BIND.OK && e.userId && e.role === ROLE.NURSE;
+  })[0];
+  if (emp) {
+    var who = { userId: emp.userId };
+    time('取得鎖', function () { var l = LockService.getScriptLock(); l.tryLock(20000); l.releaseLock(); });
+    clearReadCache_();
+    time('我的班表與申請（含逾時檢查）', function () { expireDue_(); return apiMe_(who); });
+    clearReadCache_();
+    time('班表頁（當月）', function () { return apiSchedView_(who, {}); });
+    clearReadCache_();
+    time('換班／改班表單', function () { return apiScForm_(who); });
+  }
+  SpreadsheetApp.getUi().alert('速度測試', lines.join('\n') +
+    '\n\n另外每次從 LINE 打開，Google 啟動程式本身約 1–2 秒（量不到，不在上面）。', SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 /** 建立缺少的工作表與欄位；已有的資料不會被清除。 */

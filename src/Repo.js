@@ -184,8 +184,18 @@ function readAll_(t) {
 function readAllFromSheet_(t) {
   var sh = sheet_(t);
   var rng = sh.getDataRange();
-  var vals = rng.getValues(), disp = rng.getDisplayValues();
+  var vals = rng.getValues();
   var idx = colIndex_(t, vals[0]);
+  // 顯示文字只有日期、時間欄被試算表轉成日期（不是純文字）時才需要；多讀一次很花時間（2026-12-02）
+  var needDisp = false;
+  t.cols.forEach(function (c) {
+    var i = idx[c[0]];
+    if (needDisp || i === undefined || (c[2] !== 'date' && c[2] !== 'time')) return;
+    for (var r = 1; r < vals.length; r++) {
+      if (typeof vals[r][i] !== 'string') { if (vals[r][i] !== null && vals[r][i] !== undefined) { needDisp = true; break; } }
+    }
+  });
+  var disp = needDisp ? rng.getDisplayValues() : vals;
   var out = [];
   for (var r = 1; r < vals.length; r++) {
     var o = { _row: r + 1 }, empty = true;
