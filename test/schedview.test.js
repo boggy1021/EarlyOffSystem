@@ -223,3 +223,40 @@ test('請假：別人只看到「請假」，本人看得到假別；有請假�
   assert.equal(full.leave, true);
   assert.equal(full.leaveText, '請假（整天）');
 });
+
+test('四週週期：11/1 起每 28 天一期；排定時數扣午休與中間請假', () => {
+  assert.equal(G.cycleStartOf('2026-11-01'), '2026-11-01');
+  assert.equal(G.cycleStartOf('2026-11-28'), '2026-11-01');
+  assert.equal(G.cycleStartOf('2026-11-29'), '2026-11-29');
+  assert.equal(G.cycleStartOf('2026-12-27'), '2026-12-27');
+  assert.equal(G.cycleStartOf('2026-10-31'), '2026-10-04');
+  assert.equal(G.rowWorkMinutes({ start: '06:50', end: '16:50' }), 600);
+  assert.equal(G.rowWorkMinutes({ start: '08:30', end: '17:30', breakStart: '12:30', breakEnd: '13:30' }), 480);
+  assert.equal(G.rowWorkMinutes({ start: '08:30', end: '17:30', breakStart: '12:30', breakEnd: '13:30',
+                                   leaveStart: '12:00', leaveEnd: '14:00' }), 420);   // 午休和請假重疊只扣一次
+  assert.equal(G.rowWorkMinutes({ start: '', end: '' }), 0);
+  assert.deepEqual(plain(G.cycleMinutes([
+    { empId: 'E1', date: '2026-10-31', start: '06:50', end: '16:50' },
+    { empId: 'E1', date: '2026-11-01', start: '06:50', end: '16:50' },
+    { empId: 'E1', date: '2026-11-28', start: '11:00', end: '17:00' },
+    { empId: 'E1', date: '2026-11-29', start: '06:50', end: '16:50' }
+  ], '2026-11-01')), { E1: 960 });
+});
+
+test('班表頁回傳週期時數：含核准的異動、只列看得到的人', () => {
+  const { call } = setup();
+  let v = call('uE1', 'schedView').data;
+  assert.equal(v.cycles.length, 2);                 // 11/1–11/28、11/29–12/26
+  assert.equal(v.cycles[0].start, '2026-11-01');
+  assert.equal(v.cycles[0].end, '2026-11-28');
+  assert.equal(v.cycles[0].missingFrom, '');
+  assert.equal(v.cycles[0].minutes.E1, 1200);       // 7-5 兩天
+  assert.equal(v.cycles[1].missingFrom, '2026-12-01');
+  assert.equal(v.cycles[1].missingTo, '2026-12-26');
+  assert.ok(!('A1' in v.cycles[0].minutes));        // 行政不在護理師的頁面
+  assert.equal(call('uA1', 'schedView').data.cycles[0].minutes.A1, 1440);   // V 扣午休：8h × 3
+  // 人事調整後時數跟著變
+  call('uE3', 'schedAdjust', { empId: 'E1', date: '2026-11-12', toCode: '7-3', agreed: true });
+  v = call('uE1', 'schedView').data;
+  assert.equal(v.cycles[0].minutes.E1, 1200 + 480);
+});

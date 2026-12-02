@@ -567,6 +567,20 @@
         row('班別', cell.code === 'off' ? (cell.leave ? '請假' : '休假') : codeText(cell) + (cell.time ? '（' + cell.time + '）' : '')),
         cell.leave ? row('請假', cell.leaveText.replace('請假', '').trim() || '整天') : null
       ];
+      // 四週週期的排定時數：人事組放人休假時，找時數最多的人
+      var cy = (d.cycles || []).filter(function (c) { return c.start <= day.date && day.date <= c.end; })[0];
+      if (cy && person.empId in cy.minutes) {
+        var mine = cy.minutes[person.empId];
+        var ranked = Object.keys(cy.minutes).map(function (k) { return cy.minutes[k]; }).sort(function (a, b) { return b - a; });
+        var hrs = function (m) { return (Math.round(m / 6) / 10) + ' 小時'; };
+        lines.push(h('div', { class: 'cycle' },
+          row('四週時數', h('b', null, hrs(mine))),
+          h('div', { class: 'muted' },
+            '週期 ' + md(cy.start) + '–' + md(cy.end) + '，' + d.role + ' ' + ranked.length + ' 人中第 ' +
+            (ranked.indexOf(mine) + 1) + ' 多（最多 ' + hrs(ranked[0]) + '）'),
+          cy.missingFrom ? h('div', { class: 'muted' },
+            md(cy.missingFrom) + (cy.missingTo !== cy.missingFrom ? '–' + md(cy.missingTo) : '') + ' 還沒排班，沒算進去') : null));
+      }
       cell.items.forEach(function (it) {
         lines.push(h('div', { class: 'item' },
           h('span', { class: 'chip' }, it.type), ' ', it.text, h('div', { class: 'muted' }, it.by),

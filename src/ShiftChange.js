@@ -455,3 +455,47 @@ function checkCanAdjust(ctx) {
   if (ctx.leaveOnDate) return { ok: false, reason: '這位同仁這天有請假申請，請先由主管處理請假，再調整班別。' };
   return { ok: true };
 }
+
+// ── 四週變形工時的週期時數（給人事組調整人力時參考）──────────────
+
+// 和加班費專案 config.PERIOD_ANCHOR 相同：2026-11-01（日）起每 28 天一期（第一期 11/1–11/28）
+var CYCLE_ANCHOR = '2026-11-01';
+var CYCLE_DAYS = 28;
+
+function dayNumber_(date) {
+  var p = date.split('-').map(Number);
+  return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000);
+}
+
+/** 這一天所在週期的第一天（'yyyy-MM-dd'）。 */
+function cycleStartOf(date) {
+  var k = Math.floor((dayNumber_(date) - dayNumber_(CYCLE_ANCHOR)) / CYCLE_DAYS);
+  return addDays(CYCLE_ANCHOR, k * CYCLE_DAYS);
+}
+
+function overlapMin_(a, b, s, e) {
+  return s === null || e === null ? 0 : Math.max(0, Math.min(b, e) - Math.max(a, s));
+}
+
+/**
+ * 一列班表的排定分鐘數：上班（▲ 開門已提早）到下班，扣午休與中間請假的時段（重疊只扣一次），
+ * 和加班費專案 loaders.Plan.minutes 相同。沒有時段（休假、無法辨識）是 0。
+ */
+function rowWorkMinutes(r) {
+  if (!r || !r.start || !r.end) return 0;
+  var s = hmToMin(r.start), e = hmToMin(r.end);
+  var bs = hmOrNull_(r.breakStart), be = hmOrNull_(r.breakEnd);
+  var ls = hmOrNull_(r.leaveStart), le = hmOrNull_(r.leaveEnd);
+  var both = bs !== null && ls !== null ? overlapMin_(Math.max(bs, ls), Math.min(be, le), s, e) : 0;
+  return Math.max(0, e - s - overlapMin_(s, e, bs, be) - overlapMin_(s, e, ls, le) + both);
+}
+
+/** 一個週期內每個人的排定分鐘數：{empId: 分鐘}。rows 是系統班表（已套用異動）。 */
+function cycleMinutes(rows, cycleStart) {
+  var end = addDays(cycleStart, CYCLE_DAYS - 1), out = {};
+  rows.forEach(function (r) {
+    if (r.date < cycleStart || r.date > end) return;
+    out[r.empId] = (out[r.empId] || 0) + rowWorkMinutes(r);
+  });
+  return out;
+}

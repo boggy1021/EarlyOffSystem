@@ -80,13 +80,14 @@ function apiSchedView_(who, body) {
     employee: { empId: me.empId, name: me.name, role: me.role },
     today: now.date, months: months, month: month, role: role,
     roles: mgr ? SCHED_ROLES_ : [], canAdjust: mgr, minDate: minDate,
-    codes: [], days: [], people: []
+    codes: [], days: [], people: [], cycles: []
   };
   if (!month) return out;
 
   var raw = readAll_(TABLES.SCHED);
   var approved = changes_().filter(function (c) { return c.status === STATUS.APPROVED; });
-  var byKey = scheduleIndex(applyScheduleChanges(raw, approved, staffShiftResolver_()));
+  var rows = applyScheduleChanges(raw, approved, staffShiftResolver_());
+  var byKey = scheduleIndex(rows);
   var marks = scheduleCellMarks(approved, decidedText_);
   var days = datesBetween(month + '-01', lastDayOfMonth_(month));
   out.days = days.map(function (d) { return { date: d, dow: dowOf_(d) }; });
@@ -114,6 +115,18 @@ function apiSchedView_(who, body) {
         })
       };
     });
+  // 四週週期的排定時數（這個月碰到的每一期）：人事組要放人休假時找時數最多的人
+  var shown = {};
+  out.people.forEach(function (p) { shown[p.empId] = true; });
+  var starts = [];
+  days.forEach(function (d) { var c = cycleStartOf(d); if (starts.indexOf(c) < 0) starts.push(c); });
+  out.cycles = starts.map(function (c) {
+    var end = addDays(c, CYCLE_DAYS - 1), mins = cycleMinutes(rows, c), minutes = {};
+    Object.keys(shown).forEach(function (id) { minutes[id] = mins[id] || 0; });
+    // 週期裡還沒匯入班表的日子：時數只算到已排班的部分
+    var missing = datesBetween(c, end).filter(function (d) { return months.indexOf(d.slice(0, 7)) < 0; });
+    return { start: c, end: end, minutes: minutes, missingFrom: missing[0] || '', missingTo: missing[missing.length - 1] || '' };
+  });
   return out;
 }
 

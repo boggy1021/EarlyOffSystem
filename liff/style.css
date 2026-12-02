@@ -151,4 +151,5 @@ table.sched { border-collapse: separate; border-spacing: 0; font-size: 13px; lin
 .sw.edited { background: #fff2cc; border: 1px solid #e6c96b; }
 .sw.leave { background: #ddebf7; border: 1px solid #9dbbe0; }
 .item { padding: 8px 0; border-top: 1px dashed var(--line); }
+.cycle { padding: 6px 0 8px; border-top: 1px dashed var(--line); }
 
