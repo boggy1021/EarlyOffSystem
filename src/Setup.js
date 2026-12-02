@@ -51,6 +51,27 @@ function menuSpeedTest() {
     '\n\n另外每次從 LINE 打開，Google 啟動程式本身約 1–2 秒（量不到，不在上面）。', SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
+/** 「狀態」欄的下拉選項：提前下班申請有六種；加班、班表異動只用到四種。 */
+function statusChoices_(tableKey) {
+  if (tableKey === 'REQ') return Object.keys(STATUS).map(function (k) { return STATUS[k]; });
+  return [STATUS.SUPERVISOR, STATUS.APPROVED, STATUS.REJECTED, STATUS.CANCELLED];
+}
+
+/**
+ * 在試算表上手動改「班表異動」的狀態（例如改成已取消）時，標記最新班表要重產（每 5 分鐘的排程會處理）。
+ * 簡單觸發器，不用安裝；系統自己寫入（API）不會觸發，那邊已經自己標記。
+ */
+function onEdit(e) {
+  try {
+    var sh = e && e.range && e.range.getSheet();
+    if (!sh || sh.getName() !== TABLES.CHG.name || e.range.getRow() < 2) return;
+    var col = header_(sh).indexOf('狀態') + 1;
+    if (col >= e.range.getColumn() && col <= e.range.getLastColumn()) markLatestDirty_();
+  } catch (err) {
+    console.warn('onEdit：' + err.message);
+  }
+}
+
 /** 建立缺少的工作表與欄位；已有的資料不會被清除。 */
 function setupSheets() {
   clearReadCache_();
@@ -76,6 +97,12 @@ function setupSheets() {
       } else if (c[2] === 'ts') {
         rng.setNumberFormat('yyyy-mm-dd hh:mm:ss');
       }
+      // 下拉選單（2026-12-02 使用者要求，避免手動輸入打錯）：是／否欄、各申請表的「狀態」欄
+      var list = c[2] === 'bool' ? ['是', '否'] : c[0] === 'status' ? statusChoices_(k) : null;
+      if (list) {
+        rng.setDataValidation(SpreadsheetApp.newDataValidation()
+          .requireValueInList(list, true).setAllowInvalid(false).build());
+      }
     });
   });
 
@@ -84,8 +111,6 @@ function setupSheets() {
     SpreadsheetApp.newDataValidation().requireValueInList([BIND.NONE, BIND.PENDING, BIND.OK]).build());
   emp.getRange(2, eh.indexOf('角色') + 1, emp.getMaxRows() - 1, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList([ROLE.NURSE, ROLE.ADMIN, ROLE.CLEANER, ROLE.SUPERVISOR]).build());
-  emp.getRange(2, eh.indexOf('加班審核') + 1, emp.getMaxRows() - 1, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(['是', '否']).build());
 
   var have = readAll_(TABLES.SETTINGS).map(function (r) { return r.key; });
   SETTING_DEFAULTS.forEach(function (d) {

@@ -60,7 +60,11 @@ class FakeRange {
     return this;
   }
   setNumberFormat() { return this; }
-  setDataValidation() { return this; }
+  setDataValidation(rule) { (this.sh.validations = this.sh.validations || {})[this.c] = rule; return this; }
+  getSheet() { return this.sh; }
+  getRow() { return this.r; }
+  getColumn() { return this.c; }
+  getLastColumn() { return this.c + this.nc - 1; }
   setFontWeight() { return this; }
 }
 
@@ -102,7 +106,12 @@ function createEnv(opts = {}) {
       getActiveSpreadsheet: () => ss,
       openById: () => ss,
       getUi: () => { throw new Error('no ui'); },
-      newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } })
+      newDataValidation: () => ({
+        list: null, allowInvalid: true,
+        requireValueInList(l) { this.list = l; return this; },
+        setAllowInvalid(b) { this.allowInvalid = b; return this; },
+        build() { return { list: this.list, allowInvalid: this.allowInvalid }; }
+      })
     },
     PropertiesService: {
       getScriptProperties: () => ({

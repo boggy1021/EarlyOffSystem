@@ -299,3 +299,28 @@ test('一次讀完所有表（batchGet）和一張一張讀的結果完全相同
   ctx.clearReadCache_();
   assert.match(setting(), /已恢復正常/);
 });
+
+test('初始化工作表：是／否欄與狀態欄是下拉選單；手動改班表異動狀態會標記重產最新班表', () => {
+  const { ctx, props } = setup();
+  const listOf = (table, header) => {
+    const sh = ctx.sheet_(table);
+    const col = ctx.header_(sh).indexOf(header) + 1;
+    const v = sh.validations && sh.validations[col];
+    return v && { list: plain(v.list), allowInvalid: v.allowInvalid };
+  };
+  assert.deepEqual(listOf(ctx.TABLES.EMP, '班表管理'), { list: ['是', '否'], allowInvalid: false });
+  assert.deepEqual(listOf(ctx.TABLES.EMP, '加班審核').list, ['是', '否']);
+  assert.deepEqual(listOf(ctx.TABLES.CHG, '狀態').list, ['待主管決定', '已核准', '已駁回', '已取消']);
+  assert.deepEqual(listOf(ctx.TABLES.OT, '狀態').list, ['待主管決定', '已核准', '已駁回', '已取消']);
+  assert.deepEqual(listOf(ctx.TABLES.REQ, '狀態').list, ['進行中', '待主管決定', '已核准', '已駁回', '已失效', '已取消']);
+  assert.equal(listOf(ctx.TABLES.EMP, '姓名'), undefined);
+  // 手動改狀態
+  const chg = ctx.sheet_(ctx.TABLES.CHG);
+  const col = ctx.header_(chg).indexOf('狀態') + 1;
+  ctx.onEdit({ range: chg.getRange(2, col) });
+  assert.ok(props.LATEST_SCHEDULE_DIRTY);
+  delete props.LATEST_SCHEDULE_DIRTY;
+  ctx.onEdit({ range: chg.getRange(2, col + 1) });                    // 改別的欄不算
+  ctx.onEdit({ range: ctx.sheet_(ctx.TABLES.OT).getRange(2, col) });   // 別的表不算
+  assert.equal(props.LATEST_SCHEDULE_DIRTY, undefined);
+});
