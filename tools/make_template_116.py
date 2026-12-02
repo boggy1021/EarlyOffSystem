@@ -13,7 +13,7 @@
 - 日期列公式改成 =DATE(民國年+1911, 月, 1)。原本的 =DATE(115,…) 被 Excel 當成 2015 年，
   115 年剛好和 2015 年日曆相同才沒出錯；116 年會變成 2016（閏年），2 月起星期全錯。
 - 清空班別、上方備註列、月休天數、表格下方的字；班別格子設成文字格式。
-- 下拉選單（CHOICES，放在隱藏的「選項」工作表，要加班別就在那裡加一列）：清單以外的字跳警告但可以保留
+- 下拉選單（CHOICES，放在「選項」工作表淡黃底的範圍，那裡也寫了使用注意事項）：清單以外的字跳警告但可以保留
   （支援人員「7-5↵名字」這類）。▲ 開門班和原本一樣是兩行「▲↵7-5」（選項本身含換行）。
 - 星期日預先填 off。凍結上方 5 列與姓名欄。
 - 手動上的底色清掉，改成依內容自動上色（使用者 2026-12-03 指定）：off 灰色；11 點開始的班紫色（含消RO）；
@@ -40,7 +40,31 @@ XLSX = 51
 GRAY = 0xD9D9D9          # off（和原本手動上的灰色相同）
 DARK = 0xA6A6A6          # 當月沒有的日期
 RED = 0x0000FF           # ▲ 開門班的字（BGR）
-XL_SHEET_HIDDEN = 0
+OPT_LAST = 31            # 「選項」A2:A31 是下拉選單的範圍（淡黃底）
+
+# 「選項」工作表 C 欄的使用說明（給排班的行政同仁）
+NOTES = [
+    '【班別下拉選單】',
+    '・左邊淡黃色的格子（A2–A31）就是每個月班別格子的下拉選單。',
+    '・要新增班別：在淡黃色範圍裡，接在最後一個班別的下面填，中間不要留空白格（空白格以下的不會出現在選單）。',
+    '・要拿掉班別：清空那一格後，把下面的往上移，不要留空白格。',
+    '・開門班「▲」要和班別分兩行：打 ▲ 後按 Alt+Enter 換行，再打班別。',
+    '・⚠ 新的班別代號（不是改名，是新的時段），提前下班系統和加班費程式不一定讀得懂：新增前請先告訴陳醫師。',
+    '・不要改這個分頁的名稱，也不要把淡黃色範圍搬到別的地方。',
+    '',
+    '【打班表時】',
+    '・用下拉選單選最不會錯。清單以外的字會跳警告：打錯就按「否」重打；支援人員（例如 7-5 換行 名字）按「是」保留。',
+    '・顏色會自動上：off 灰色、11 點開始的班紫色、18:00 以後下班的班橙色、開門班 ▲ 紅字、當月沒有的日期深灰。不用手動塗。',
+    '・星期天已經預先填好 off，有人星期天上班直接改掉即可。',
+    '',
+    '【人員異動】',
+    '・新增員工：在人員之間（或最後一位的下面、「▲需來開門」的上面）按右鍵列號 →「插入」，填上名字。下拉選單和顏色會自動跟著過來。',
+    '・插入後，把右邊「夜班次數」「休假天數」兩格從上一列複製下來；星期天的 off 也要自己補。',
+    '・員工離職：從他離職後的月份起，把那一列整列刪除（右鍵列號 →「刪除」）。',
+    '・⚠ 人員之間不能有空白列：系統讀到空白的名字就停止，下面的人都讀不到。',
+    '・名字要和提前下班系統「員工」表的名字一模一樣（新名字系統會自動新增並通知主管）。',
+    '・每個月是獨立的一張，從異動那個月起，後面每張都要改。',
+]
 
 
 def rgb(r, g, b):
@@ -101,14 +125,27 @@ def main():
         for c in ORANGE_CODES:
             colors[c] = (ORANGE, None)
 
-        # 下拉選項放在隱藏工作表（選項可以含換行；以後要加班別在這裡加一列）
+        # 下拉選項放在「選項」工作表（不隱藏，2026-12-03 使用者要求）：A2:A(OPT_LAST) 淡黃底是可以改的範圍，
+        # 下拉選單用名稱「班別選項」＝範圍內從上往下連續填了幾格就取幾格（空白格不會出現在選單裡）
         opt = wb.Worksheets.Add(None, wb.Sheets(wb.Sheets.Count))
         opt.Name = '選項'
-        opt.Range('A1:A%d' % len(CHOICES)).NumberFormat = '@'
-        for i, c in enumerate(CHOICES, 1):
+        opt.Range('A1').Value = '班別（下拉選單）'
+        opt.Range('A1').Font.Bold = True
+        rng = opt.Range('A2:A%d' % OPT_LAST)
+        rng.NumberFormat = '@'
+        rng.WrapText = True
+        rng.Interior.Color = rgb(255, 242, 204)
+        rng.Borders.LineStyle = 1
+        for i, c in enumerate(CHOICES, 2):
             opt.Cells(i, 1).Value = c
-        opt.Range('C1').Value = '班別格子的下拉選單＝A 欄。要新增選項：在 A 欄最後加一列，再到各月份「資料驗證」把範圍延長。'
-        list_ref = '=選項!$A$1:$A$%d' % len(CHOICES)
+        opt.Columns('A').ColumnWidth = 16
+        opt.Columns('C').ColumnWidth = 100
+        for i, line in enumerate(NOTES, 1):
+            opt.Cells(i, 3).Value = line
+            if line.startswith('【'):
+                opt.Cells(i, 3).Font.Bold = True
+        wb.Names.Add('班別選項', '=OFFSET(選項!$A$2,0,0,MAX(1,COUNTA(選項!$A$2:$A$%d)),1)' % OPT_LAST)
+        list_ref = '=班別選項'
 
         for mon in range(1, 13):
             base.Copy(wb.Sheets('選項'))
@@ -180,7 +217,6 @@ def main():
 
         for name in olds:
             wb.Worksheets(name).Delete()
-        opt.Visible = XL_SHEET_HIDDEN
         wb.Worksheets(1).Activate()
         wb.Worksheets(1).Range('B6').Select()
         xl.CalculateFull()
