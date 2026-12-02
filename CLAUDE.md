@@ -11,6 +11,8 @@ LINE 提前下班申請系統（2026-11-14 起也處理加班申請；2026-12-02
 
 ## 檔案分工
 - 純邏輯（可在 Node 測試，不能呼叫 Apps Script 服務）：`ShiftConfig.js`、`Shift.js`、`Rules.js`（提前下班）、`Overtime.js`（加班）、`ShiftChange.js`（換班、改班、請假）。
+- **▲ 開門班兩種寫法都讀得懂**（2026-12-03）：單獨一行「▲↵7-5」，或黏在班別前面「▲7-5」（116 年排班表下拉選單用這個；加班費 `loaders.parse_code` 同步改）。
+- **116 年排班表樣板**：`tools/make_template_116.py <今年排班表.xlsx>` 用 Excel（pywin32）產生 `output/NNN年排班表.xlsx`：12 張月表、班別格子文字格式＋下拉選單（清單外跳警告可保留）、依內容自動上色、日期公式 `=DATE(民國年+1911,…)`（舊的 `=DATE(115,…)` 被當成 2015 年，116 年會變 2016 閏年而星期全錯）。清單和 `test/shift.test.js` 的選項清單要一致。
 - `Shift.js` / `ShiftConfig.js` 移植自 `../OvertimeSalary/loaders.py`、`config.py`。**加班費專案改班別或班別修訂時，這裡要同步改**，然後跑 `npm run parity`。
 - `Api.js`：所有 API 動作（班表異動的動作在 `ShiftChangeApi.js`，`API_ACTIONS` 用包一層函式的方式引用，因為它比 `Api.js` 晚載入）；每個動作都先驗證 LIFF ID token，再在 script lock 內執行。
 - `Repo.js`：試算表讀寫；日期、時間以「yyyy-MM-dd」「HH:mm」文字存放。每個 API 請求取得鎖後先 `prefetchTables_()` 用 Sheets API batchGet 一次讀完所有表（每讀一張表約 0.25 秒、和列數無關，2026-12-02），之後 `readAll_` 都讀快取；寫入會清掉該表快取。新增工作表時加進 `TABLES` 就會一起讀。試算表選單「速度測試」可量各段時間。

@@ -44,6 +44,10 @@ function parseCode(raw, dateStr) {
     return p;
   }
   var tokens = s.split('\n').map(function (t) { return t.trim(); }).filter(Boolean);
+  // ▲ 可以單獨一行，也可以黏在班別前面（「▲7-5」：116 年排班表下拉選單的寫法，2026-12-03）
+  if (tokens.length && tokens[0] !== OPENER_MARK && tokens[0].indexOf(OPENER_MARK) === 0) {
+    tokens.splice(0, 1, OPENER_MARK, tokens[0].slice(OPENER_MARK.length).trim());
+  }
   var i = tokens.indexOf(OPENER_MARK);
   if (i >= 0) {
     p.opener = true;

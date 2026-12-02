@@ -29,6 +29,24 @@ test('▲ 開門班：實際時段提早，比對時段不變', () => {
   assert.equal(hm(old.start), '06:45');   // 修訂前提早 15 分
 });
 
+test('▲ 黏在班別前面（116 年下拉選單「▲7-5」）和兩行寫法讀成一樣', () => {
+  for (const code of ['7-5', '7-3', '7-1']) {
+    for (const one of ['▲' + code, '▲ ' + code]) {
+      const a = g.parseCode(one, '2026-12-05'), b = g.parseCode('▲\n' + code, '2026-12-05');
+      assert.equal(a.unknown, false, one);
+      assert.deepEqual([a.code, a.opener, a.start, a.end, a.baseStart], [b.code, b.opener, b.start, b.end, b.baseStart]);
+    }
+  }
+  const n = g.parseCode('▲7-5\n櫻月', '2026-12-05');
+  assert.deepEqual([n.code, n.opener, n.note], ['7-5', true, '櫻月']);
+});
+
+test('116 年排班表下拉選單的每個選項都讀得懂（tools/make_template_116.py 的 CHOICES）', () => {
+  const choices = ['7-5', '7-3', 'E', 'off', '▲7-5', '▲7-3', '▲7-1', '7-1', '11-6', '11-5',
+    "10'-6'", "10'-7'", "10'-7", "10'-8", '消RO 11-6', "消RO 11-7'"];
+  for (const c of choices) assert.equal(g.parseCode(c, '2027-01-05').unknown, false, c);
+});
+
 test('off、空白、0 都是休假', () => {
   for (const v of ['off', 'OFF', '', null, undefined, 0, '  ']) {
     const p = g.parseCode(v, '2026-11-01');
