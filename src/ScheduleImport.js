@@ -96,7 +96,13 @@ function importScheduleValues_(values, sheetName) {
       var empId = byName[p.name];
       var staff = p.unknown && p.raw === STAFF_WORK_CODE ? STAFF_SHIFTS[roleOf[empId]] : null;
       if (staff) return staffShiftRow_(p, empId, staff);
-      if (p.unknown) unknown.push(p.name + ' ' + p.date.slice(5) + '「' + p.raw.replace(/\n/g, ' ') + '」');
+      if (p.unknown) {
+        var shown = p.raw.replace(/\n/g, ' '), asCode = fixCodeText_(shown);
+        // Excel 把「7-3」自動存成日期 7/3（加班費程式也讀不懂）：直接說要怎麼改
+        unknown.push(p.name + ' ' + p.date.slice(5) + (asCode !== shown
+          ? '「' + asCode + '」被 Excel 存成日期，請把這格設成「文字」格式再重打'
+          : '「' + shown + '」'));
+      }
       var note = [p.opener ? '開門' : '', p.note, p.unknown ? '無法辨識' : ''].filter(Boolean).join('；');
       return {
         date: p.date, empId: empId, name: p.name,
@@ -186,7 +192,7 @@ function cronImportSchedule() {
   autoImportMonths(now_().date).forEach(function (m) {
     (byYear[m.roc] = byYear[m.roc] || []).push(m);
   });
-  var done = [], alerts = [];
+  var done = [], alerts = [], imported = [];
   Object.keys(byYear).forEach(function (roc) {
     var months = byYear[roc];
     var sheets = months.map(function (m) { return m.sheet; });
@@ -210,12 +216,10 @@ function cronImportSchedule() {
           if (/沒有讀到任何班別/.test(e.message)) return; // 剛建立、還沒排的月份
           throw e;
         }
-        done.push(name + ' ' + r.rows + ' 筆');
+        done.push(name + ' ' + r.rows + ' 筆' + (r.unknown.length ? '（無法辨識 ' + r.unknown.length + ' 格）' : ''));
+        imported.push(name);
         if (r.created.length) alerts.push(name + ' 新增員工：' + r.created.join('、') + '（請到「員工」表確認角色）');
-        if (r.unknown.length) {
-          alerts.push(name + ' 無法辨識的代號：\n' + r.unknown.slice(0, 10).join('\n') +
-                      (r.unknown.length > 10 ? '\n…共 ' + r.unknown.length + ' 格' : ''));
-        }
+        r.unknown.forEach(function (u) { alerts.push(name + ' 無法辨識：' + u); });
       });
       state[file.id] = key;
       markLatestDirty_();   // 原始排班表改了，最新班表也要跟著重產
@@ -226,8 +230,37 @@ function cronImportSchedule() {
     }
   });
   props.setProperty(AUTO_IMPORT_STATE_KEY, JSON.stringify(state));
-  setSetting_('上次自動匯入', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + '　' + done.join('；'));
-  if (alerts.length) textToSupervisors_('📅 班表自動匯入\n' + alerts.join('\n'));
+  setSetting_('上次自動匯入', fmt_(new Date(), 'yyyy-MM-dd HH:mm') + '　' + done.join('；') +
+              (alerts.length ? '\n' + alerts.join('\n') : ''));
+  var fresh = newImportAlerts_(props, alerts, imported);
+  if (fresh.length) {
+    textToSupervisors_('📅 班表自動匯入\n' + fresh.slice(0, 15).join('\n') +
+                       (fresh.length > 15 ? '\n…共 ' + fresh.length + ' 項，全部寫在「設定」表「上次自動匯入」' : ''));
+  }
+}
+
+/**
+ * 同一個問題只推播一次（使用者 2026-12-02：每天收到同一則「無法辨識」很浪費免費訊息額度）。
+ * 記住推播過的文字；這次重新匯入的月份裡已經不存在的問題就忘掉（之後再出現會再通知）。
+ * 匯入失敗、找不到檔案這類，過 7 天還沒解決會再提醒一次。
+ */
+var AUTO_IMPORT_NOTIFIED_KEY = 'AUTO_IMPORT_NOTIFIED';
+function newImportAlerts_(props, alerts, imported) {
+  var seen = {};
+  try { seen = JSON.parse(props.getProperty(AUTO_IMPORT_NOTIFIED_KEY) || '{}'); } catch (e) { seen = {}; }
+  var now = Date.now(), fresh = [];
+  var monthly = function (a) { return imported.some(function (m) { return a.indexOf(m + ' ') === 0; }); };
+  alerts.forEach(function (a) {
+    if (!seen[a] || (!monthly(a) && now - seen[a] > 7 * 86400000)) {
+      fresh.push(a);
+      seen[a] = now;
+    }
+  });
+  Object.keys(seen).forEach(function (k) {
+    if (monthly(k) && alerts.indexOf(k) < 0) delete seen[k];
+  });
+  props.setProperty(AUTO_IMPORT_NOTIFIED_KEY, JSON.stringify(seen));
+  return fresh;
 }
 
 /** 某個民國年的排班表檔：就是設定的那個檔，或同資料夾裡的「NNN年排班表.xlsx」。 */

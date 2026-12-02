@@ -436,7 +436,7 @@ test('每日自動匯入：上／本／下個月、沒變更就略過、跨年�
   assert.match(last(), /11511 6 筆/);
   assert.equal(pushes.length, 1);                          // 兼職的 V 無法辨識 → 通知主管
   assert.equal(pushes[0].body.to, 'uS1');
-  assert.match(JSON.stringify(pushes[0].body), /無法辨識的代號/);
+  assert.match(JSON.stringify(pushes[0].body), /11511 無法辨識：/);
 
   ctx.cronImportSchedule();                                // 隔天，檔案沒變
   assert.equal(reads.length, 1);
@@ -446,6 +446,18 @@ test('每日自動匯入：上／本／下個月、沒變更就略過、跨年�
   files.BASEFILE115xxxxxxxxxxxxxxxx.modified = 't2';       // 有人改了排班表
   ctx.cronImportSchedule();
   assert.equal(reads.length, 2);
+  assert.equal(pushes.length, 1);                          // 同一個無法辨識的格子不再推播
+  assert.match(last(), /無法辨識/);                         // 但「上次自動匯入」仍列出來
+
+  // 新的問題：Excel 把 7-3 存成日期 → 推播，並說明要改成文字
+  grid[5] = grid[5].slice();
+  grid[5][1] = new Date(2026, 6, 3);
+  files.BASEFILE115xxxxxxxxxxxxxxxx.modified = 't2b';
+  ctx.cronImportSchedule();
+  assert.equal(pushes.length, 2);
+  const msg2 = JSON.stringify(pushes[1].body);
+  assert.match(msg2, /「7-3」被 Excel 存成日期，請把這格設成「文字」格式再重打/);
+  assert.doesNotMatch(msg2, /兼職|V」/);                   // 舊的問題沒有重複
 
   // 12 月：下個月在 116 年的檔
   clock.now = Date.UTC(2026, 11, 4, 21, 0);
