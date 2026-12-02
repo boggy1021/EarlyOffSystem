@@ -48,7 +48,8 @@ function menuRebuildLatest() {
 }
 
 function decidedText_(ch) {
-  return (ch.supervisorName || '主管') + ' ' + (ch.decidedMs ? fmt_(new Date(ch.decidedMs), 'M/d') : '') + ' 核准';
+  return (ch.supervisorName || '主管') + ' ' + (ch.decidedMs ? fmt_(new Date(ch.decidedMs), 'M/d') : '') +
+         (ch.type === CHANGE_TYPE.ADJUST ? ' 調整' : ' 核准');
 }
 
 /** 依目前已核准的異動，重產有關年份（上個月、這個月、下個月所在的年份）的最新班表。回傳結果文字。 */

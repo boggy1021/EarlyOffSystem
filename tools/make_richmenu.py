@@ -30,12 +30,12 @@ REG = str(FONT_DIR / 'msjh.ttc')
 CELLS = [
     ('我想提前下班', '送出申請', 'clock'),
     ('申請加班', '事前申請・事後補登', 'overtime'),
-    ('我的申請', '查進度・取消', 'list'),
+    ('我的班表與申請', '看班表・查進度', 'list'),   # 2026-12-02 改名（本週班表＋當月班表）
     ('換班', '和同仁互換班別', 'swap'),
     ('改班', '改自己的班別', 'change'),
     ('請假', '幾點到幾點・整天', 'leave'),
 ]
-MINE = 2   # 「我的申請」的位置：唯一和其他格不同的一格
+MINE = 2   # 「我的班表與申請」的位置：唯一和其他格不同的一格
 
 MINT = (232, 247, 238)
 MINT2 = (220, 243, 229)
@@ -170,7 +170,12 @@ def main(out, style=DEFAULT_STYLE):
         d.rectangle([x0, s(top), x1, s(top + ROW_H)], fill=bg)
         cx = (x0 + x1) / 2
         ICONS[icon](d, cx, s(top + 270), s(130), GREEN if bg != GREEN else WHITE, bg)
-        centered(d, cx, s(top + 500), title, title_f, fg)
+        # 標題太長（「我的班表與申請」七個字）就縮小字級，左右至少留 6% 空白
+        tf, size = title_f, 118
+        while d.textlength(title, font=tf) > (x1 - x0) * 0.88 and size > 70:
+            size -= 2
+            tf = ImageFont.truetype(BOLD, s(size))
+        centered(d, cx, s(top + 500), title, tf, fg)
         centered(d, cx, s(top + 660), sub, sub_f, subc)
     # 格子之間的分隔線
     lw = s(st['line_w'])

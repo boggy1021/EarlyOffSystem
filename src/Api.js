@@ -25,6 +25,10 @@ var API_ACTIONS = {
   scPhoto: function (w, b) { return apiScPhoto_(w, b); },
   scDecideView: function (w, b) { return apiScDecideView_(w, b); },
   scDecide: function (w, b) { return apiScDecide_(w, b); },
+  // 班表頁、人事調整在 ScheduleViewApi.js
+  schedView: function (w, b) { return apiSchedView_(w, b); },
+  schedAdjust: function (w, b) { return apiSchedAdjust_(w, b); },
+  schedUndo: function (w, b) { return apiSchedUndo_(w, b); },
   bindOptions: apiBindOptions_,
   bind: apiBind_
 };
@@ -188,7 +192,9 @@ function apiMe_(who) {
     threshold: cfg.threshold, timeoutMin: cfg.timeoutMin, groupName: cfg.groupName,
     requests: ctx.mine.slice().reverse().map(function (r) { return summary_(r, cfg); }),
     overtimes: myRecentOvertimes_(emp, now, cfg),
-    changes: myRecentChanges_(emp, now, cfg)
+    changes: myRecentChanges_(emp, now, cfg),
+    week: myWeek_(emp, now),
+    canAdjust: isSchedManager_(emp)
   };
 }
 

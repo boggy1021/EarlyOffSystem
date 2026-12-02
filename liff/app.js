@@ -1,7 +1,8 @@
 /* 提前下班申請 LIFF 前端。依網址參數 page 切換畫面：
- * apply（我想提前下班）、mine（我的申請）、agree（同意）、report（通知主管）、
+ * apply（我想提前下班）、mine（我的班表與申請）、agree（同意）、report（通知主管）、
  * decide（主管決定）、bind（綁定）、overtime（申請加班）、otDecide（主管決定加班）、
- * swap（換班）、change（改班）、leave（請假）、scDecide（主管決定班表異動）。
+ * swap（換班）、change（改班）、leave（請假）、scDecide（主管決定班表異動）、schedule（當月班表）。
+ * mine 現在是「我的班表與申請」：最上方是本週班表，點了進 schedule。
  */
 (function () {
   'use strict';
@@ -110,7 +111,7 @@
     }, function () {
       // 逾時、斷線或伺服器回了看不懂的內容：請求可能已經送到伺服器，也可能沒有
       if (timer) clearTimeout(timer);
-      var e = new Error('連線太慢或中斷了。申請可能已經送出，請先到「我的申請」確認。');
+      var e = new Error('連線太慢或中斷了。申請可能已經送出，請先到「我的班表與申請」確認。');
       e.code = 'NETWORK';
       throw e;
     }).then(function (j) {
@@ -189,7 +190,7 @@
       render(
         ok ? msg('ok', '已送出到群組，等待同仁同意。') : msg('warn', err),
         requestCard(req),
-        ok ? h('p', { class: 'muted' }, '核准時會收到官方帳號的通知；也可以在「我的申請」查看進度。') : null,
+        ok ? h('p', { class: 'muted' }, '核准時會收到官方帳號的通知；也可以在「我的班表與申請」查看進度。') : null,
         !ok ? h('button', { onclick: function () { share(flex, groupName, shareResult(req, flex, groupName)); } },
           '分享到「' + groupName + '」群組') : null,
         closeButton());
@@ -211,7 +212,7 @@
       if (!d.canApply.ok) {
         parts.push(msg('warn', d.canApply.reason));
         if (active.length) parts.push(requestCard(active[0]),
-          h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '查看我的申請'));
+          h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '查看我的班表與申請'));
         parts.push(closeButton());
         return render(parts);
       }
@@ -237,7 +238,7 @@
   pages.mine = function () {
     return api('me').then(function (d) {
       if (d.bindStatus !== '已確認') return showBind(d);
-      var parts = [h('h1', null, '我的申請'), h('h2', null, '提前下班（今天）')];
+      var parts = [h('h1', null, '我的班表與申請'), weekCard(d), h('h2', null, '提前下班（今天）')];
       if (!d.requests.length) parts.push(h('p', { class: 'muted' }, '今天還沒有申請。'));
       d.requests.forEach(function (r) {
         var active = r.status === '進行中' || r.status === '待主管決定';
@@ -360,7 +361,7 @@
                              : r.notified ? '已送出，等待審核；核准結果會由官方帳號通知您。'
                              : '已送出，但目前沒有可通知的審核人，請直接告知主管。'),
                 overtimeCard(r.overtime),
-                h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '查看我的申請'),
+                h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '查看我的班表與申請'),
                 closeButton());
             }).catch(function (e) {
               done();
@@ -493,6 +494,170 @@
 
   // ── 班表異動（換班、改班、請假）──────────────────────────
 
+  // ── 班表頁 ─────────────────────────────────────────
+
+  // 代號顯示：「▲ 7-5」→「▲7-5」；整天請假顯示「假」
+  function codeText(c) {
+    if (c.leave && c.code === 'off') return '假';
+    return String(c.code || '').replace('▲ ', '▲');
+  }
+
+  function cellClass(c) {
+    return [c.kind ? 'edited' : '', c.leave ? 'leave' : '', c.code === 'off' && !c.leave ? 'off' : '']
+      .filter(Boolean).join(' ');
+  }
+
+  /** 「我的班表與申請」最上方：本週班表（今天起 7 天），點了看當月班表。 */
+  function weekCard(d) {
+    var week = d.week || [];
+    if (!week.length) return null;
+    var go = function () { location.href = liffLink('schedule'); };
+    var lines = week.map(function (c) {
+      var what = !c.known ? h('span', { class: 'muted' }, '還沒排班')
+        : h('span', null,
+            h('b', { class: 'wk-code ' + cellClass(c) }, c.code === 'off' && !c.leave ? '休' : codeText(c)),
+            c.time ? ' ' + c.time : '',
+            c.leave ? h('span', { class: 'muted' }, ' ' + c.leaveText) : null);
+      return h('div', { class: 'row' + (c.date === week[0].date ? ' today' : '') },
+        h('span', { class: 'k' }, dateLabel(c.date, week[0].date)), what);
+    });
+    return h('div', { class: 'card tap', onclick: go },
+      h('h2', null, '本週班表'),
+      lines,
+      h('button', { class: 'secondary', onclick: function (ev) { ev.stopPropagation(); go(); } },
+        '看整個月的班表' + (d.canAdjust ? '（可調整）' : '') + ' ›'));
+  }
+
+  pages.schedule = function () {
+    var state = { month: '', role: '' };
+    var detail = h('div');
+
+    var load = function (note) {
+      loading();
+      return api('schedView', { month: state.month, role: state.role }).then(function (d) {
+        state.month = d.month;
+        state.role = d.role;
+        draw(d, note);
+      }).catch(showError);
+    };
+
+    var monthTitle = function (ym) {
+      var p = ym.split('-');
+      return p[0] + ' 年 ' + (+p[1]) + ' 月';
+    };
+
+    var fail = function (done, btn) {
+      return function (e) {
+        done();
+        if (btn) btn.disabled = false;
+        if (e.code === 'DENIED') alert(e.message); else showError(e);
+      };
+    };
+
+    var showCell = function (d, person, day, cell, td) {
+      Array.prototype.forEach.call(document.querySelectorAll('td.sel'), function (x) { x.classList.remove('sel'); });
+      td.classList.add('sel');
+      detail.innerHTML = '';
+      var lines = [
+        row('班別', cell.code === 'off' ? (cell.leave ? '請假' : '休假') : codeText(cell) + (cell.time ? '（' + cell.time + '）' : '')),
+        cell.leave ? row('請假', cell.leaveText.replace('請假', '').trim() || '整天') : null
+      ];
+      cell.items.forEach(function (it) {
+        lines.push(h('div', { class: 'item' },
+          h('span', { class: 'chip' }, it.type), ' ', it.text, h('div', { class: 'muted' }, it.by),
+          it.canUndo ? h('button', {
+            class: 'secondary',
+            onclick: function () {
+              if (!confirm('確定要撤銷這次調整？會恢復成調整前的班別，並通知' + person.name + '。')) return;
+              var done = busy('撤銷中…');
+              api('schedUndo', { id: it.id })
+                .then(function () { done(); load('已撤銷，並通知 ' + person.name + '。'); })
+                .catch(fail(done));
+            }
+          }, '撤銷這次調整') : null));
+      });
+      var form = null;
+      if (d.canAdjust && !person.me && day.date >= d.minDate) {
+        var toSel = h('select', null, h('option', { value: '' }, '請選擇'),
+          d.codes.filter(function (c) { return c !== cell.code; }).map(function (c) {
+            return h('option', { value: c }, c === 'off' ? 'off（休假）' : c);
+          }));
+        var agreed = h('input', { type: 'checkbox' });
+        var reason = h('textarea', { maxlength: '200', placeholder: '例如：病人數減少' });
+        var btn = h('button', {
+          onclick: function () {
+            if (!toSel.value) return alert('請選擇要改成哪一個班別。');
+            if (!agreed.checked) return alert('請先徵求' + person.name + '同意，再勾選「已徵得當事人同意」。');
+            btn.disabled = true;
+            var done = busy('調整中…');
+            api('schedAdjust', { empId: person.empId, date: day.date, toCode: toSel.value, agreed: true, reason: reason.value })
+              .then(function () { done(); load('已調整，並通知 ' + person.name + '。'); })
+              .catch(fail(done, btn));
+          }
+        }, '確定調整');
+        form = h('div', { class: 'preview' },
+          h('b', null, '調整這一格'),
+          h('label', null, '改成'), toSel,
+          h('label', { class: 'check' }, agreed, '已徵得當事人同意'),
+          h('label', null, '原因（選填）'), reason,
+          h('p', { class: 'muted' }, '送出後立即生效，系統會用 LINE 通知' + person.name + '。'),
+          btn);
+      }
+      detail.appendChild(h('div', { class: 'card' },
+        h('h2', null, person.name + '　' + dateLabel(day.date, d.today)), lines, form));
+      detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    var draw = function (d, note) {
+      detail = h('div');
+      if (!d.month) return render(h('h1', null, '班表'), msg('warn', '系統裡還沒有班表。'), closeButton());
+      var i = d.months.indexOf(d.month);
+      var nav = h('div', { class: 'monthnav' },
+        h('button', { class: 'secondary', disabled: i <= 0,
+                      onclick: function () { state.month = d.months[i - 1]; load(); } }, '‹ 上個月'),
+        h('b', null, monthTitle(d.month)),
+        h('button', { class: 'secondary', disabled: i >= d.months.length - 1,
+                      onclick: function () { state.month = d.months[i + 1]; load(); } }, '下個月 ›'));
+      var roleBar = d.roles.length ? h('div', { class: 'segs' }, d.roles.map(function (r) {
+        return h('button', { class: 'seg' + (r === d.role ? ' on' : ''),
+                             onclick: function () { state.role = r; load(); } }, r.replace('人員', ''));
+      })) : null;
+      var head = h('tr', null, h('th', { class: 'name' }, ''), d.days.map(function (day) {
+        return h('th', { class: (day.dow === 0 || day.dow === 6 ? 'we ' : '') + (day.date === d.today ? 'today' : '') },
+          +day.date.slice(8), h('br'), WEEKDAYS[day.dow]);
+      }));
+      var body = d.people.map(function (p) {
+        return h('tr', { class: p.me ? 'me' : '' }, h('th', { class: 'name' }, p.name), p.cells.map(function (c, j) {
+          var day = d.days[j];
+          var td = h('td', { class: cellClass(c) + (day.date === d.today ? ' today' : '') },
+            c.leave && c.code !== 'off' ? [codeText(c), h('i', null, '假')] : codeText(c));
+          td.addEventListener('click', function () { showCell(d, p, day, c, td); });
+          return td;
+        }));
+      });
+      render(
+        h('h1', null, '班表'),
+        note ? msg('ok', note) : null,
+        nav, roleBar,
+        d.people.length
+          ? h('div', { class: 'sched-wrap' },
+              h('table', { class: 'sched' }, h('thead', null, head), h('tbody', null, body)))
+          : msg('warn', '這個月沒有' + d.role + '的班表。'),
+        h('p', { class: 'muted legend' },
+          h('span', { class: 'sw edited' }), '換班・改班・人事調整　',
+          h('span', { class: 'sw leave' }), '請假　▲ 開門　點格子看詳細' + (d.canAdjust ? '、調整' : '')),
+        detail,
+        h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '回到我的班表與申請'),
+        closeButton());
+      // 捲到今天那一欄
+      var t = document.querySelector('.sched th.today');
+      var wrap = document.querySelector('.sched-wrap');
+      if (t && wrap) wrap.scrollLeft = Math.max(0, t.offsetLeft - 120);
+    };
+
+    return load();
+  };
+
   function md(date) {
     var p = date.split('-');
     return (+p[1]) + '/' + (+p[2]);
@@ -523,8 +688,8 @@
       h('h2', null, h('span', { class: 'chip' }, c.type), ' ', changeTitle(c), ' ', badge(c.status)),
       lines,
       c.reason ? row('原因', c.reason) : null,
-      row('申請時間', c.createdAt),
-      c.decidedAt ? row(c.decidedBy + ' 決定', c.decidedAt) : null,
+      c.type === '人事調整' ? null : row('申請時間', c.createdAt),
+      c.decidedAt ? row(c.decidedBy + (c.type === '人事調整' ? ' 調整' : ' 決定'), c.decidedAt) : null,
       c.decisionNote ? row('審核意見', c.decisionNote) : null,
       extra || null);
   }
@@ -602,7 +767,7 @@
                      : r.notified ? '已送出，等待主管決定；結果會由官方帳號通知您。'
                      : '已送出，但目前沒有可通知的主管，請直接告知主管。'),
         changeCard(r.change),
-        h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '查看我的申請'),
+        h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '查看我的班表與申請'),
         closeButton());
     }).catch(function (e) {
       done();
@@ -928,7 +1093,7 @@
   // LINE 小網頁的視窗標題顯示 document.title，依頁面換掉，避免加班頁也寫著「提前下班」
   var TITLES = {
     apply: '提前下班申請', agree: '提前下班申請', report: '提前下班申請', decide: '提前下班申請',
-    overtime: '加班申請', otDecide: '加班申請', mine: '我的申請', bind: '綁定員工身分',
+    overtime: '加班申請', otDecide: '加班申請', mine: '我的班表與申請', bind: '綁定員工身分', schedule: '班表',
     swap: '換班申請', change: '改班申請', leave: '請假申請', scDecide: '班表異動審核'
   };
 

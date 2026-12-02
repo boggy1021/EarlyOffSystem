@@ -76,7 +76,7 @@ function setup() {
   ctx.appendMany_(ctx.TABLES.EMP, [
     { empId: 'E1', name: '甲', userId: 'uE1', bindStatus: '已確認', role: '護理師' },
     { empId: 'E2', name: '乙', userId: 'uE2', bindStatus: '已確認', role: '護理師' },
-    { empId: 'E3', name: '丙', userId: 'uE3', bindStatus: '已確認', role: '護理師' },
+    { empId: 'E3', name: '丙', userId: 'uE3', bindStatus: '已確認', role: '護理師', schedManager: true },
     { empId: 'E4', name: '丁', userId: 'uE4', bindStatus: '已確認', role: '護理師', otApprover: true },
     { empId: 'A1', name: '靜', userId: 'uA1', bindStatus: '已確認', role: '行政人員' },
     { empId: 'S1', name: '庚', userId: 'uS1', bindStatus: '已確認', role: '主管' }

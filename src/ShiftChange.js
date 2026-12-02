@@ -10,7 +10,9 @@
  * 格子代號 code 用「班表」的「原始代號」寫法（▲ 換行已換成空白，例如「▲ 7-5」）；休假是 'off'。
  */
 
-var CHANGE_TYPE = { SWAP: '換班', CHANGE: '改班', LEAVE: '請假' };
+// 人事調整（2026-12-02）：「員工」表「班表管理」為「是」的人（人事組）或主管直接調整別人的班，
+// 不用核准、立即生效（他們會先徵求當事人同意），系統推播通知當事人。格子異動的寫法和改班相同。
+var CHANGE_TYPE = { SWAP: '換班', CHANGE: '改班', LEAVE: '請假', ADJUST: '人事調整' };
 var LEAVE_MODE = { HOURS: '時段', DAYS: '整天' };
 var OFF_CODE = 'off';
 var SC_REASON_MAX = 200;
@@ -62,6 +64,11 @@ function rowFromCode(empId, name, date, code, staffShift) {
   row.baseEnd = minToHm(p.baseEnd);
   row.note = [p.opener ? '開門' : '', p.note].filter(Boolean).join('；');
   return row;
+}
+
+/** 這種異動是改格子代號（換班、改班、人事調整），用 edits 記錄。 */
+function isCellEditType(type) {
+  return type === CHANGE_TYPE.SWAP || type === CHANGE_TYPE.CHANGE || type === CHANGE_TYPE.ADJUST;
 }
 
 /** 某人某天的格子代號：有班表列就是「原始代號」，沒有就是 off。 */
@@ -257,7 +264,7 @@ function applyScheduleChanges(rows, changes, staffShiftOf) {
   var byKey = {};
   rows.forEach(function (r) { byKey[r.empId + '|' + r.date] = Object.assign({}, r); });
   changes.slice().sort(function (a, b) { return (a.decidedMs || 0) - (b.decidedMs || 0); }).forEach(function (ch) {
-    if (ch.type === CHANGE_TYPE.SWAP || ch.type === CHANGE_TYPE.CHANGE) {
+    if (isCellEditType(ch.type)) {
       (ch.edits || []).forEach(function (e) {
         var key = e.empId + '|' + e.date;
         var name = byKey[key] ? byKey[key].name : e.name;
@@ -317,7 +324,7 @@ function latestCellEdits(changes, decidedText) {
   };
   changes.slice().sort(function (a, b) { return (a.decidedMs || 0) - (b.decidedMs || 0); }).forEach(function (ch) {
     var by = decidedText(ch);
-    if (ch.type === CHANGE_TYPE.SWAP || ch.type === CHANGE_TYPE.CHANGE) {
+    if (isCellEditType(ch.type)) {
       (ch.edits || []).forEach(function (e) {
         var c = cell(e.date, e.empId, e.name);
         c.code = e.to;
@@ -387,4 +394,64 @@ function locateCell(values, names, day) {
     if (names.indexOf(normName(values[r2][0])) >= 0) return { row: r2, col: col };
   }
   return null;
+}
+
+// ── 班表頁（我的班表與申請 → 當月班表）──────────────────────
+
+/**
+ * 已核准的異動 → 每一格的標記，給班表頁顯示顏色與說明。
+ * 回傳 {'empId|yyyy-MM-dd': {edited: 換班／改班／人事調整的類型（最後一筆）| '', leave: 是否請假,
+ *        leaveText: '請假' 或 '請假 13:00–16:50'（整天寫「請假（整天）」）,
+ *        items: [{id, type, text, by, leaveType}]}}
+ * decidedText(ch) 回傳「庚 12/2 核准」這類文字。假別放在 leaveType，由呼叫端決定要不要給（只給本人看）。
+ */
+function scheduleCellMarks(changes, decidedText) {
+  var out = {};
+  var cell = function (empId, date) {
+    var k = empId + '|' + date;
+    if (!out[k]) out[k] = { edited: '', leave: false, leaveText: '', items: [] };
+    return out[k];
+  };
+  changes.slice().sort(function (a, b) { return (a.decidedMs || 0) - (b.decidedMs || 0); }).forEach(function (ch) {
+    var by = decidedText(ch);
+    if (isCellEditType(ch.type)) {
+      (ch.edits || []).forEach(function (e) {
+        var c = cell(e.empId, e.date);
+        c.edited = ch.type;
+        c.items.push({ id: ch.id, type: ch.type, by: by, leaveType: '',
+                       text: e.from + ' → ' + e.to + (ch.type === CHANGE_TYPE.SWAP ? '（' + ch.name + ' ⇄ ' + ch.otherName + '）' : '') });
+      });
+    } else if (ch.type === CHANGE_TYPE.LEAVE) {
+      var rg = leaveRange(ch);
+      datesBetween(rg.from, rg.to).forEach(function (d) {
+        var c = cell(ch.empId, d);
+        var what = ch.leaveMode === LEAVE_MODE.DAYS ? '請假（整天）' : '請假 ' + minToHm(ch.start) + '–' + minToHm(ch.end);
+        c.leave = true;
+        c.leaveText = c.leaveText ? c.leaveText + '、' + what.replace('請假 ', '') : what;
+        c.items.push({ id: ch.id, type: ch.type, by: by, leaveType: ch.leaveType || '', text: what });
+      });
+    }
+  });
+  return out;
+}
+
+/**
+ * 人事調整能不能做。ctx: {manager: 調整的人, target: 被調整的員工|null, date, toCode, from: 目前代號,
+ *   codes: [可選代號], months: [已匯入班表的月份], minDate: 最早可調整的日期, leaveOnDate: 那天有沒有待決／已核准的請假}
+ */
+function checkCanAdjust(ctx) {
+  if (!ctx.target) return { ok: false, reason: '找不到要調整的同仁。' };
+  if (ctx.target.role === '主管') return { ok: false, reason: '主管不在班表上，不能調整。' };
+  if (ctx.target.empId === ctx.manager.empId) {
+    return { ok: false, reason: '不能調整自己的班，請用「改班」申請，由主管核准。' };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ctx.date || '')) return { ok: false, reason: '請選擇日期。' };
+  if (ctx.months.indexOf(ctx.date.slice(0, 7)) < 0) return { ok: false, reason: '這個月份還沒有匯入班表，無法調整。' };
+  if (ctx.date < ctx.minDate) return { ok: false, reason: '只能調整 ' + md_(ctx.minDate) + ' 以後的班。' };
+  if (ctx.codes.indexOf(ctx.toCode) < 0) return { ok: false, reason: '請從選單選擇班別。' };
+  if (ctx.toCode === ctx.from || (isOffCode(ctx.toCode) && isOffCode(ctx.from))) {
+    return { ok: false, reason: '和原本的班別相同，不需要調整。' };
+  }
+  if (ctx.leaveOnDate) return { ok: false, reason: '這位同仁這天有請假申請，請先由主管處理請假，再調整班別。' };
+  return { ok: true };
 }
