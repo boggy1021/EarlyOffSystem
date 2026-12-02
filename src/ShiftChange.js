@@ -1,0 +1,297 @@
+/**
+ * 班表異動（換班、改班、請假）規則。純函式，不碰 Apps Script 服務，可以在 Node 測試。
+ *
+ * 原始排班表不動：系統用的班表 = 匯入的排班表 + 已核准的異動（applyScheduleChanges）。
+ * 一律由主管核准（2026-12-01 使用者決定）；狀態沿用 Rules.js 的 STATUS：
+ * 待主管決定 → 已核准／已駁回／已取消。
+ *
+ * 班表列 row 是「班表」工作表的一列：{date, empId, name, start, end, baseStart, baseEnd, raw, note,
+ * breakStart, breakEnd}，時間是「HH:mm」文字；沒有那一列 = 休假（off）。
+ * 格子代號 code 用「班表」的「原始代號」寫法（▲ 換行已換成空白，例如「▲ 7-5」）；休假是 'off'。
+ */
+
+var CHANGE_TYPE = { SWAP: '換班', CHANGE: '改班', LEAVE: '請假' };
+var LEAVE_MODE = { HOURS: '時段', DAYS: '整天' };
+var OFF_CODE = 'off';
+var SC_REASON_MAX = 200;
+var LEAVE_MAX_DAYS = 62;
+
+// 假別沿用加班費專案 corrections.py 的 LEAVE_TYPES；「天災停班」由主管登記、「扣時數」先不做，
+// 都不開放員工申請（2026-12-01 使用者決定）。
+var LEAVE_TYPES = ['特休', '病假', '事假', '喪假', '婚假', '公假', '產假', '陪產檢及陪產假', '生理假',
+                   '家庭照顧假', '公傷病假', '原住民族歲時祭儀假'];
+
+function isOffCode(code) {
+  var s = String(code === null || code === undefined ? '' : code).trim();
+  return !s || OFF_CODES.indexOf(s) >= 0;
+}
+
+/** 'yyyy-MM-dd' 到 'yyyy-MM-dd'（含）的每一天。 */
+function datesBetween(from, to) {
+  var out = [];
+  for (var d = from; d <= to && out.length <= 400; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+function hmOrNull_(s) {
+  return s ? hmToMin(s) : null;
+}
+
+/**
+ * 代號 → 班表列（休假回傳 null）。staffShift：這個人是行政、清潔時的 V 時段（ScheduleImport 的 STAFF_SHIFTS），
+ * 其他人傳 null。無法辨識的代號回傳沒有時段的列（不算上班，和匯入時一樣）。
+ */
+function rowFromCode(empId, name, date, code, staffShift) {
+  if (isOffCode(code)) return null;
+  var c = String(code).trim();
+  var row = { date: date, empId: empId, name: name, raw: c, note: '',
+              start: '', end: '', baseStart: '', baseEnd: '', breakStart: '', breakEnd: '' };
+  if (c === 'V' && staffShift) {
+    row.start = row.baseStart = staffShift.start;
+    row.end = row.baseEnd = staffShift.end;
+    row.breakStart = staffShift.breakStart || '';
+    row.breakEnd = staffShift.breakEnd || '';
+    return row;
+  }
+  var p = parseCode(c.replace(/ +/g, '\n'), date);
+  if (p.off) return null;
+  if (p.unknown) { row.note = '無法辨識'; return row; }
+  row.start = minToHm(p.start);
+  row.end = minToHm(p.end);
+  row.baseStart = minToHm(p.baseStart);
+  row.baseEnd = minToHm(p.baseEnd);
+  row.note = [p.opener ? '開門' : '', p.note].filter(Boolean).join('；');
+  return row;
+}
+
+/** 某人某天的格子代號：有班表列就是「原始代號」，沒有就是 off。 */
+function cellCode(byKey, empId, date) {
+  var r = byKey[empId + '|' + date];
+  return r ? (r.raw || '') : OFF_CODE;
+}
+
+function scheduleIndex(rows) {
+  var byKey = {};
+  rows.forEach(function (r) { byKey[r.empId + '|' + r.date] = r; });
+  return byKey;
+}
+
+/**
+ * 換班的格子異動：兩人在「我的日期」與「對方的日期」各自互換格子（同一天就只換那一天）。
+ * 例：同一天 A 7-5、B 11-5 → A 11-5、B 7-5。不同天：A 上 B 那天的班、B 上 A 那天的班。
+ * 回傳 [{empId, name, date, from, to}]，已去掉前後相同的格子。
+ */
+function swapEdits(a, b, date, otherDate, byKey) {
+  var dates = date === otherDate ? [date] : [date, otherDate];
+  var out = [];
+  dates.forEach(function (d) {
+    var ca = cellCode(byKey, a.empId, d), cb = cellCode(byKey, b.empId, d);
+    if (ca === cb || (isOffCode(ca) && isOffCode(cb))) return;
+    out.push({ empId: a.empId, name: a.name, date: d, from: ca, to: cb });
+    out.push({ empId: b.empId, name: b.name, date: d, from: cb, to: ca });
+  });
+  return out;
+}
+
+/**
+ * 請假逐日計畫：每天的班別與要不要算。scheduledMonths：已匯入班表的月份（'yyyy-MM'），
+ * 還沒匯入的日子 known = false（排班表出來後再對上班別）。
+ */
+function leavePlan(empId, from, to, byKey, scheduledMonths) {
+  return datesBetween(from, to).map(function (d) {
+    var known = scheduledMonths.indexOf(d.slice(0, 7)) >= 0;
+    var r = byKey[empId + '|' + d];
+    var working = !!(r && r.start && r.end);
+    return { date: d, known: known, code: r ? r.raw : '', working: working,
+             start: working ? r.start : '', end: working ? r.end : '' };
+  });
+}
+
+/** 時段請假的分鐘數（扣掉午休）。 */
+function leaveMinutes(startMin, endMin, shift) {
+  var m = endMin - startMin;
+  if (shift && typeof shift.breakStart === 'number' && typeof shift.breakEnd === 'number') {
+    m -= Math.max(0, Math.min(endMin, shift.breakEnd) - Math.max(startMin, shift.breakStart));
+  }
+  return Math.max(0, m);
+}
+
+/** 這筆異動還算數（會影響班表或佔用時段）：待主管決定或已核准。 */
+function isLiveChange(ch) {
+  return ch.status === STATUS.SUPERVISOR || ch.status === STATUS.APPROVED;
+}
+
+/** 請假涵蓋的日期區間 [from, to]。 */
+function leaveRange(ch) {
+  return { from: ch.date, to: ch.leaveMode === LEAVE_MODE.DAYS ? (ch.dateTo || ch.date) : ch.date };
+}
+
+/**
+ * 能不能送出班表異動。
+ * ctx: {now, type, backDays, maxDate: 已匯入班表的最後一天, me: {empId, name, role},
+ *       other: 換班對象員工|null, date, otherDate, toCode, codes: [可選的班別代號],
+ *       leaveType, leaveMode, dateTo, startMin, endMin, shift: 當天班表（分鐘）|null,
+ *       plan: leavePlan 結果, edits: 換班／改班的格子異動, mineLive: [自己待決／已核准的請假]}
+ * 回傳 {ok: true} 或 {ok: false, reason}
+ */
+function checkCanApplyChange(ctx) {
+  var isDate = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); };
+  var minDate = addDays(ctx.now.date, -ctx.backDays);
+  if (!isDate(ctx.date)) return { ok: false, reason: '請選擇日期。' };
+  if (ctx.date < minDate) {
+    return { ok: false, reason: '只能補 ' + ctx.backDays + ' 天內的' + ctx.type + '，更早的請直接找主管。' };
+  }
+  if (ctx.type === CHANGE_TYPE.SWAP || ctx.type === CHANGE_TYPE.CHANGE) {
+    var dates = [ctx.date].concat(ctx.type === CHANGE_TYPE.SWAP ? [ctx.otherDate] : []);
+    for (var i = 0; i < dates.length; i++) {
+      if (!isDate(dates[i])) return { ok: false, reason: '請選擇日期。' };
+      if (dates[i] < minDate) return { ok: false, reason: '只能補 ' + ctx.backDays + ' 天內的換班。' };
+      if (!ctx.maxDate || dates[i] > ctx.maxDate) {
+        return { ok: false, reason: dates[i].slice(5).replace('-', '/') + ' 的班表還沒排出來，排班表出來後再申請。' };
+      }
+    }
+    if (ctx.type === CHANGE_TYPE.SWAP) {
+      if (!ctx.other) return { ok: false, reason: '請選擇要和誰換班。' };
+      if (ctx.other.empId === ctx.me.empId) return { ok: false, reason: '不能和自己換班。' };
+      if (!ctx.edits.length) return { ok: false, reason: '兩人在這幾天的班別相同，不需要換班。' };
+    } else {
+      if (!ctx.toCode || ctx.codes.indexOf(ctx.toCode) < 0) return { ok: false, reason: '請選擇要改成哪一個班別。' };
+      if (!ctx.edits.length) return { ok: false, reason: '改成的班別和原本相同。' };
+    }
+  } else if (ctx.type === CHANGE_TYPE.LEAVE) {
+    if (LEAVE_TYPES.indexOf(ctx.leaveType) < 0) return { ok: false, reason: '請選擇假別。' };
+    var range;
+    if (ctx.leaveMode === LEAVE_MODE.HOURS) {
+      var s = ctx.startMin, e = ctx.endMin;
+      if (typeof s !== 'number' || typeof e !== 'number' || isNaN(s) || isNaN(e)) {
+        return { ok: false, reason: '請填寫請假開始與結束時間。' };
+      }
+      if (e <= s) return { ok: false, reason: '結束時間要晚於開始時間。' };
+      if (ctx.shift && (s < ctx.shift.start || e > ctx.shift.end)) {
+        return { ok: false, reason: '請假時段要在當天的上班時間（' + minToHm(ctx.shift.start) + '–' +
+                 minToHm(ctx.shift.end) + '）內。' };
+      }
+      if (!ctx.shift && ctx.date <= (ctx.maxDate || '')) return { ok: false, reason: '您當天沒有排班，不需要請假。' };
+      range = { from: ctx.date, to: ctx.date };
+    } else if (ctx.leaveMode === LEAVE_MODE.DAYS) {
+      if (!isDate(ctx.dateTo)) return { ok: false, reason: '請選擇最後一天。' };
+      if (ctx.dateTo < ctx.date) return { ok: false, reason: '最後一天不能早於第一天。' };
+      if (datesBetween(ctx.date, ctx.dateTo).length > LEAVE_MAX_DAYS) {
+        return { ok: false, reason: '一次最多請 ' + LEAVE_MAX_DAYS + ' 天，更長的請分開申請。' };
+      }
+      var plan = ctx.plan || [];
+      if (!plan.some(function (p) { return p.working || !p.known; })) {
+        return { ok: false, reason: '這段期間您都沒有排班，不需要請假。' };
+      }
+      range = { from: ctx.date, to: ctx.dateTo };
+    } else {
+      return { ok: false, reason: '請選擇怎麼請（幾點到幾點，或整天）。' };
+    }
+    var mine = ctx.mineLive || [];
+    for (var k = 0; k < mine.length; k++) {
+      var o = mine[k], r2 = leaveRange(o);
+      if (o.type !== CHANGE_TYPE.LEAVE || r2.to < range.from || r2.from > range.to) continue;
+      var bothHours = ctx.leaveMode === LEAVE_MODE.HOURS && o.leaveMode === LEAVE_MODE.HOURS;
+      if (!bothHours || (ctx.startMin < o.end && ctx.endMin > o.start)) {
+        return { ok: false, reason: '和您另一筆請假（' + changeSummary(o) + '）重疊。' };
+      }
+    }
+  } else {
+    return { ok: false, reason: '請選擇換班、改班或請假。' };
+  }
+  return { ok: true };
+}
+
+/** 主管能不能決定這筆異動。 */
+function checkCanDecideChange(ch, supervisorEmpId) {
+  if (ch.status !== STATUS.SUPERVISOR) {
+    return { ok: false, reason: '這筆' + ch.type + '申請目前是「' + ch.status + '」，不需要決定。' };
+  }
+  if (ch.empId === supervisorEmpId) return { ok: false, reason: '不能決定自己的申請，請由其他主管決定。' };
+  return { ok: true };
+}
+
+/** 申請人能不能取消（主管決定前才可以）。 */
+function checkCanCancelChange(ch) {
+  if (ch.status !== STATUS.SUPERVISOR) {
+    return { ok: false, reason: '這筆' + ch.type + '申請已經' + ch.status + '，無法取消。' };
+  }
+  return { ok: true };
+}
+
+function md_(date) {
+  var p = date.split('-');
+  return (+p[1]) + '/' + (+p[2]);
+}
+
+function durationText(min) {
+  var h = Math.floor(min / 60), m = min % 60;
+  return (h ? h + ' 小時' : '') + (m ? (h ? ' ' : '') + m + ' 分' : '') || '0 分';
+}
+
+/** 一行說明，給推播、我的申請、重疊提示用。 */
+function changeSummary(ch) {
+  if (ch.type === CHANGE_TYPE.LEAVE) {
+    if (ch.leaveMode === LEAVE_MODE.DAYS) {
+      return ch.leaveType + ' ' + md_(ch.date) + (ch.dateTo && ch.dateTo !== ch.date ? '–' + md_(ch.dateTo) : '') +
+             ' 整天' + (ch.workDays ? '（' + ch.workDays + ' 個上班日）' : '');
+    }
+    return ch.leaveType + ' ' + md_(ch.date) + ' ' + minToHm(ch.start) + '–' + minToHm(ch.end) +
+           '（' + durationText(ch.minutes) + '）';
+  }
+  return (ch.edits || []).map(function (e) {
+    return md_(e.date) + ' ' + e.name + ' ' + e.from + ' → ' + e.to;
+  }).join('；');
+}
+
+/**
+ * 系統用的班表 = 匯入的班表列 + 已核准的異動（依核准先後套用）。回傳新的列陣列，不改動傳入的列。
+ * changes：已核准的異動 [{type, empId, edits, leaveMode, date, dateTo, start, end, decidedMs}]，
+ *   start/end 是分鐘。
+ * staffShiftOf(empId)：行政、清潔人員的 V 時段，其他人回傳 null。
+ * 換班、改班：把格子換成新代號（備註標「換班」「改班」）。
+ * 請假：整天 → 那天不上班；時段 → 頭尾的請假直接縮短上下班時間，中間的記在 leaveStart／leaveEnd
+ *   （提前下班判斷「正在上班」時會排除）。
+ */
+function applyScheduleChanges(rows, changes, staffShiftOf) {
+  var byKey = {};
+  rows.forEach(function (r) { byKey[r.empId + '|' + r.date] = Object.assign({}, r); });
+  changes.slice().sort(function (a, b) { return (a.decidedMs || 0) - (b.decidedMs || 0); }).forEach(function (ch) {
+    if (ch.type === CHANGE_TYPE.SWAP || ch.type === CHANGE_TYPE.CHANGE) {
+      (ch.edits || []).forEach(function (e) {
+        var key = e.empId + '|' + e.date;
+        var name = byKey[key] ? byKey[key].name : e.name;
+        var row = rowFromCode(e.empId, name, e.date, e.to, staffShiftOf(e.empId));
+        if (row) {
+          row.note = [row.note, ch.type].filter(Boolean).join('；');
+          byKey[key] = row;
+        } else {
+          delete byKey[key];
+        }
+      });
+      return;
+    }
+    if (ch.type !== CHANGE_TYPE.LEAVE) return;
+    var rg = leaveRange(ch);
+    datesBetween(rg.from, rg.to).forEach(function (d) {
+      var key = ch.empId + '|' + d, r = byKey[key];
+      if (!r || !r.start || !r.end) return;
+      if (ch.leaveMode === LEAVE_MODE.DAYS) { delete byKey[key]; return; }
+      var s = hmToMin(r.start), e = hmToMin(r.end), ls = ch.start, le = ch.end;
+      if (ls <= s && le >= e) { delete byKey[key]; return; }
+      var note = [r.note, '請假 ' + minToHm(ls) + '–' + minToHm(le)].filter(Boolean).join('；');
+      if (ls <= s) {
+        r.start = minToHm(le);
+        if (r.baseStart && hmToMin(r.baseStart) < le) r.baseStart = r.start;
+      } else if (le >= e) {
+        r.end = minToHm(ls);
+        if (r.baseEnd && hmToMin(r.baseEnd) > ls) r.baseEnd = r.end;
+      } else {
+        r.leaveStart = minToHm(ls);
+        r.leaveEnd = minToHm(le);
+      }
+      r.note = note;
+    });
+  });
+  return Object.keys(byKey).map(function (k) { return byKey[k]; });
+}

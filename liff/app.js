@@ -1,6 +1,7 @@
 /* 提前下班申請 LIFF 前端。依網址參數 page 切換畫面：
  * apply（我想提前下班）、mine（我的申請）、agree（同意）、report（通知主管）、
- * decide（主管決定）、bind（綁定）、overtime（申請加班）、otDecide（主管決定加班）。
+ * decide（主管決定）、bind（綁定）、overtime（申請加班）、otDecide（主管決定加班）、
+ * swap（換班）、change（改班）、leave（請假）、scDecide（主管決定班表異動）。
  */
 (function () {
   'use strict';
@@ -276,6 +277,24 @@
           }
         }, '取消加班申請') : null));
       });
+      parts.push(h('h2', null, '換班・改班・請假'));
+      if (!d.changes || !d.changes.length) parts.push(h('p', { class: 'muted' }, '最近沒有換班、改班或請假申請。'));
+      (d.changes || []).forEach(function (c) {
+        var extra = [];
+        var live = c.status === '待主管決定' || c.status === '已核准';
+        if (!c.asPartner && c.type === '請假' && live) extra.push(uploadPhotoButton(c));
+        if (!c.asPartner && c.status === '待主管決定') {
+          extra.push(h('button', {
+            class: 'danger',
+            onclick: function () {
+              if (!confirm('確定要取消這筆' + c.type + '申請？')) return;
+              loading();
+              api('scCancel', { id: c.id }).then(function () { return pages.mine(); }).catch(showError);
+            }
+          }, '取消' + c.type + '申請'));
+        }
+        parts.push(changeCard(c, extra));
+      });
       parts.push(closeButton());
       render(parts);
     });
@@ -472,6 +491,402 @@
     });
   };
 
+  // ── 班表異動（換班、改班、請假）──────────────────────────
+
+  function md(date) {
+    var p = date.split('-');
+    return (+p[1]) + '/' + (+p[2]);
+  }
+
+  function changeTitle(c) {
+    if (c.type === '請假' && c.leaveMode === '整天' && c.dateTo && c.dateTo !== c.date) {
+      return md(c.date) + '–' + md(c.dateTo);
+    }
+    return dateLabel(c.date);
+  }
+
+  function changeCard(c, extra) {
+    var lines = [];
+    if (c.type === '請假') {
+      lines.push(row(c.leaveType, c.leaveMode === '整天'
+        ? '整天' + (c.workDays ? '，' + c.workDays + ' 個上班日' : '')
+        : c.start + '–' + c.end + '（' + durationText(c.minutes) + '）'));
+      lines.push(row('代班', c.covered ? '已找好' : '未勾選'));
+      lines.push(row('證明照片', c.hasPhoto ? '已上傳' : '沒有'));
+    } else {
+      if (c.type === '換班') {
+        lines.push(row(c.asPartner ? c.name + ' 和我換' : '和' + c.otherName + '換', c.agreed ? '已取得對方同意' : ''));
+      }
+      c.edits.forEach(function (e) { lines.push(row(md(e.date) + ' ' + e.name, e.from + ' → ' + e.to)); });
+    }
+    return h('div', { class: 'card' },
+      h('h2', null, h('span', { class: 'chip' }, c.type), ' ', changeTitle(c), ' ', badge(c.status)),
+      lines,
+      c.reason ? row('原因', c.reason) : null,
+      row('申請時間', c.createdAt),
+      c.decidedAt ? row(c.decidedBy + ' 決定', c.decidedAt) : null,
+      c.decisionNote ? row('審核意見', c.decisionNote) : null,
+      extra || null);
+  }
+
+  function durationText(min) {
+    var hr = Math.floor(min / 60), m = min % 60;
+    return ((hr ? hr + ' 小時' : '') + (m ? (hr ? ' ' : '') + m + ' 分' : '')) || '0 分';
+  }
+
+  function hmMin(s) {
+    if (!/^\d{1,2}:\d{2}$/.test(s || '')) return NaN;
+    var p = s.split(':');
+    return +p[0] * 60 + +p[1];
+  }
+
+  function addDaysStr(date, n) {
+    var p = date.split('-').map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+    return d.toISOString().slice(0, 10);
+  }
+
+  /** 照片壓縮：長邊最多 1600px、JPEG，避免上傳太久。回傳 data URL。 */
+  function compressPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('讀不到照片，請換一張。')); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('這個檔案不是照片，請換一張。')); };
+        img.onload = function () {
+          var scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+          var cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * scale);
+          cv.height = Math.round(img.height * scale);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          resolve(cv.toDataURL('image/jpeg', 0.8));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /** 證明照片選擇器。回傳 {el, get()}；get() 是 Promise<data URL 或 ''>。 */
+  function photoPicker() {
+    var input = h('input', { type: 'file', accept: 'image/*', class: 'file-hidden', id: 'photo' });
+    var preview = h('div');
+    var pending = Promise.resolve('');
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      preview.innerHTML = '';
+      if (!f) { pending = Promise.resolve(''); return; }
+      preview.appendChild(h('p', { class: 'muted' }, '照片處理中…'));
+      pending = compressPhoto(f).then(function (url) {
+        preview.innerHTML = '';
+        preview.appendChild(h('img', { src: url, class: 'photo', alt: '證明照片預覽' }));
+        return url;
+      }, function (e) {
+        preview.innerHTML = '';
+        preview.appendChild(msg('warn', e.message));
+        input.value = '';
+        return '';
+      });
+    });
+    var el = [h('label', { for: 'photo', class: 'upload' }, '📷 拍照或選照片'), input, preview];
+    return { el: el, get: function () { return pending; } };
+  }
+
+  function submitChange(btn, payload, busyText) {
+    btn.disabled = true;
+    var done = busy(busyText);
+    return api('scApply', payload).then(function (r) {
+      done();
+      render(msg('ok', r.duplicate ? '這筆申請剛剛已經送出過了，不會重複送出，請等待主管決定。'
+                     : r.notified ? '已送出，等待主管決定；結果會由官方帳號通知您。'
+                     : '已送出，但目前沒有可通知的主管，請直接告知主管。'),
+        changeCard(r.change),
+        h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '查看我的申請'),
+        closeButton());
+    }).catch(function (e) {
+      done();
+      if (e.code === 'DENIED' || e.code === 'NETWORK' || e.code === 'BUSY' || e.code === 'SERVER') {
+        btn.disabled = false;
+        return alert(e.message + (e.code === 'DENIED' ? '' : '\n\n可以直接再按一次送出，不會重複申請。'));
+      }
+      showError(e);
+    });
+  }
+
+  function scForm() {
+    return api('scForm').then(function (d) {
+      if (d.bindStatus !== '已確認') { showBind(d); return null; }
+      return d;
+    });
+  }
+
+  function noSchedule() {
+    render(msg('warn', '系統裡還沒有班表，暫時無法申請換班或改班，請直接找主管。'), closeButton());
+  }
+
+  function dateOptions(d) {
+    var start = d.dates.indexOf(d.today) >= 0 ? d.today : d.dates[0];
+    return { sel: h('select', null, d.dates.map(function (x) {
+      return h('option', { value: x, selected: x === start }, dateLabel(x, d.today));
+    })) };
+  }
+
+  pages.swap = function () {
+    return scForm().then(function (d) {
+      if (!d) return;
+      if (!d.dates.length) return noSchedule();
+      if (!d.colleagues.length) return render(msg('warn', '沒有可以換班的同職稱同仁。'), closeButton());
+      var mySel = dateOptions(d).sel;
+      var otherSel = dateOptions(d).sel;
+      var who = h('select', null, h('option', { value: '' }, '請選擇'),
+        d.colleagues.map(function (c) { return h('option', { value: c.empId }, c.name); }));
+      var myInfo = h('p', { class: 'muted' }), otherInfo = h('p', { class: 'muted' }), preview = h('div');
+      var agreed = h('input', { type: 'checkbox' });
+      var reason = h('textarea', { maxlength: '200', placeholder: '例如：家裡有事，下午才能到' });
+      var mate = function () {
+        return d.colleagues.filter(function (c) { return c.empId === who.value; })[0] || null;
+      };
+      var update = function () {
+        myInfo.textContent = '我當天的班：' + d.myCells[mySel.value].label;
+        var m = mate();
+        otherInfo.textContent = m ? '對方當天的班：' + m.cells[otherSel.value].label : '';
+        preview.innerHTML = '';
+        if (!m) return;
+        var dates = mySel.value === otherSel.value ? [mySel.value] : [mySel.value, otherSel.value];
+        var lines = [];
+        dates.forEach(function (x) {
+          var a = d.myCells[x].code, b = m.cells[x].code;
+          if (a === b) return;
+          lines.push(row(md(x) + ' ' + d.employee.name, a + ' → ' + b));
+          lines.push(row(md(x) + ' ' + m.name, b + ' → ' + a));
+        });
+        preview.appendChild(h('div', { class: 'preview' }, h('b', null, '換班後'),
+          lines.length ? lines : h('p', { class: 'muted' }, '兩人這幾天的班別相同，不需要換班。')));
+      };
+      [mySel, otherSel, who].forEach(function (el) { el.addEventListener('change', update); });
+      update();
+      var btn = h('button', {
+        onclick: function () {
+          if (!who.value) return alert('請選擇要和誰換班。');
+          submitChange(btn, { type: '換班', date: mySel.value, otherEmpId: who.value, otherDate: otherSel.value,
+                              agreed: agreed.checked, reason: reason.value }, '換班申請送出中…');
+        }
+      }, '送出換班申請');
+      render(
+        h('h1', null, '換班申請'),
+        h('p', { class: 'muted' }, '和另一位同仁互換班別，同一天或不同天都可以。對方不用在系統按同意。'),
+        h('div', { class: 'card' },
+          row('姓名', d.employee.name),
+          h('label', null, '我的日期'), mySel, myInfo,
+          h('label', null, '和誰換'), who,
+          h('label', null, '對方的日期'), otherSel, otherInfo,
+          preview,
+          h('label', { class: 'check' }, agreed, '已取得對方同意'),
+          h('p', { class: 'muted' }, '主管審核時會看到這一項。'),
+          h('label', null, '原因（選填）'), reason),
+        h('p', { class: 'muted' }, '送出後由主管核准；主管決定前可以取消。核准後系統班表才會更新，雙方都會收到通知。'),
+        btn, closeButton());
+    });
+  };
+
+  pages.change = function () {
+    return scForm().then(function (d) {
+      if (!d) return;
+      if (!d.dates.length) return noSchedule();
+      var dateSel = dateOptions(d).sel;
+      var toSel = h('select', null, h('option', { value: '' }, '請選擇'),
+        d.codes.map(function (c) { return h('option', { value: c.code }, c.label); }));
+      var info = h('p', { class: 'muted' }), preview = h('div');
+      var reason = h('textarea', { maxlength: '200', placeholder: '例如：早上要帶小孩看診' });
+      var update = function () {
+        var cur = d.myCells[dateSel.value];
+        info.textContent = '原本的班：' + cur.label;
+        preview.innerHTML = '';
+        if (toSel.value) {
+          preview.appendChild(h('div', { class: 'preview' }, h('b', null, '改班後'),
+            h('div', null, md(dateSel.value) + ' ' + d.employee.name + '：' + cur.code + ' → ' + toSel.value)));
+        }
+      };
+      [dateSel, toSel].forEach(function (el) { el.addEventListener('change', update); });
+      update();
+      var btn = h('button', {
+        onclick: function () {
+          if (!toSel.value) return alert('請選擇要改成哪一個班別。');
+          submitChange(btn, { type: '改班', date: dateSel.value, toCode: toSel.value, reason: reason.value },
+                       '改班申請送出中…');
+        }
+      }, '送出改班申請');
+      render(
+        h('h1', null, '改班申請'),
+        h('p', { class: 'muted' }, '只改自己某一天的班別，不和別人交換。'),
+        h('div', { class: 'card' },
+          row('姓名', d.employee.name),
+          h('label', null, '日期'), dateSel, info,
+          h('label', null, '改成'), toSel,
+          h('p', { class: 'muted' }, '選單列出排班表現有的班別代號。'),
+          preview,
+          h('label', null, '原因（選填）'), reason),
+        h('p', { class: 'muted' }, '送出後由主管核准；主管決定前可以取消。'),
+        btn, closeButton());
+    });
+  };
+
+  pages.leave = function () {
+    return scForm().then(function (d) {
+      if (!d) return;
+      var mode = '時段';
+      var type = h('select', null, h('option', { value: '' }, '請選擇'),
+        d.leaveTypes.map(function (t) { return h('option', { value: t }, t); }));
+      var segH = h('button', { type: 'button', class: 'seg on' }, '幾點到幾點');
+      var segD = h('button', { type: 'button', class: 'seg' }, '整天（可多天）');
+      var date = h('input', { type: 'date', min: d.minDate, value: d.today });
+      var dateTo = h('input', { type: 'date', min: d.minDate, value: d.today });
+      var start = h('input', { type: 'time', step: '1800' });
+      var end = h('input', { type: 'time', step: '1800' });
+      var info = h('p', { class: 'muted' }), dur = h('p', { class: 'muted' }), plan = h('div');
+      var hoursBox = h('div'), daysBox = h('div');
+      var covered = h('input', { type: 'checkbox' });
+      var reason = h('textarea', { maxlength: '200' });
+      var photo = photoPicker();
+      var cellOf = function (x) {
+        if (d.myCells[x]) return d.myCells[x];
+        return x <= d.maxDate ? { code: 'off', label: '休假', start: '' } : null;   // null = 還沒排班
+      };
+      var fillTimes = function () {
+        var c = cellOf(date.value);
+        info.textContent = !c ? '這天還沒排班。' : c.start ? '當天的班：' + c.label : '這天您沒有排班。';
+        if (c && c.start) { start.value = c.start; end.value = c.end; }
+        updateDur();
+      };
+      var updateDur = function () {
+        var s = hmMin(start.value), e = hmMin(end.value);
+        dur.textContent = !isNaN(s) && !isNaN(e) && e > s ? '共 ' + durationText(e - s) + '（以半小時為單位較好）' : '';
+      };
+      var updatePlan = function () {
+        plan.innerHTML = '';
+        if (!date.value || !dateTo.value || dateTo.value < date.value) return;
+        var lines = [], n = 0, unknown = 0;
+        for (var x = date.value, i = 0; x <= dateTo.value && i < 62; x = addDaysStr(x, 1), i++) {
+          var c = cellOf(x);
+          if (!c) { unknown++; lines.push(row(dateLabel(x), '還沒排班')); continue; }
+          if (c.start) n++;
+          lines.push(row(dateLabel(x), c.start ? c.code + ' 整天' : '休假日，不算'));
+        }
+        plan.appendChild(h('div', { class: 'preview' },
+          h('b', null, '依排班算，共 ' + n + ' 個上班日' + (unknown ? '（另有 ' + unknown + ' 天還沒排班）' : '')),
+          lines,
+          unknown ? h('p', { class: 'muted' }, '還沒排班的日子先記下來，排班表出來後再對上班別。') : null));
+      };
+      var setMode = function (m) {
+        mode = m;
+        segH.className = 'seg' + (m === '時段' ? ' on' : '');
+        segD.className = 'seg' + (m === '整天' ? ' on' : '');
+        hoursBox.style.display = m === '時段' ? '' : 'none';
+        daysBox.style.display = m === '整天' ? '' : 'none';
+        if (m === '整天') {
+          if (dateTo.value < date.value) dateTo.value = date.value;
+          updatePlan();
+        }
+      };
+      segH.addEventListener('click', function () { setMode('時段'); });
+      segD.addEventListener('click', function () { setMode('整天'); });
+      date.addEventListener('change', function () { fillTimes(); updatePlan(); });
+      dateTo.addEventListener('change', updatePlan);
+      [start, end].forEach(function (el) { el.addEventListener('input', updateDur); });
+      append(hoursBox, [info, h('div', { class: 'grid2' },
+        h('div', null, h('label', null, '開始'), start), h('div', null, h('label', null, '結束'), end)), dur]);
+      append(daysBox, [h('label', null, '最後一天'), dateTo, plan]);
+      fillTimes();
+      setMode('時段');
+      var btn = h('button', {
+        onclick: function () {
+          if (!type.value) return alert('請選擇假別。');
+          if (mode === '時段' && (!start.value || !end.value)) return alert('請填寫請假開始與結束時間。');
+          btn.disabled = true;
+          photo.get().then(function (p) {
+            btn.disabled = false;
+            submitChange(btn, {
+              type: '請假', leaveType: type.value, leaveMode: mode, date: date.value, dateTo: dateTo.value,
+              start: start.value, end: end.value, covered: covered.checked, reason: reason.value, photo: p
+            }, p ? '請假申請與照片送出中…' : '請假申請送出中…');
+          });
+        }
+      }, '送出請假申請');
+      render(
+        h('h1', null, '請假申請'),
+        h('div', { class: 'card' },
+          row('姓名', d.employee.name),
+          h('label', null, '假別'), type,
+          h('label', null, '怎麼請'), h('div', { class: 'segs' }, segH, segD),
+          h('label', null, '日期（整天請時是第一天）'), date,
+          hoursBox, daysBox,
+          h('label', { class: 'check' }, covered, '已找好代班'),
+          h('label', null, '證明照片（選填）'), photo.el,
+          h('p', { class: 'muted' }, '例如診斷證明。只有主管看得到；可以送出後再補，也可以直接拿給主管看。'),
+          h('label', null, '原因（選填）'), reason),
+        h('p', { class: 'muted' }, '可以請今天以後的假，也可以補請 ' + d.backDays + ' 天內的假。送出後由主管核准；主管決定前可以取消。'),
+        btn, closeButton());
+    });
+  };
+
+  /** 「我的申請」裡補傳請假證明。 */
+  function uploadPhotoButton(c) {
+    var input = h('input', { type: 'file', accept: 'image/*', class: 'file-hidden', id: 'p-' + c.id });
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      if (!f) return;
+      var done = busy('照片上傳中…');
+      compressPhoto(f).then(function (url) {
+        return api('scPhoto', { id: c.id, photo: url });
+      }).then(function () {
+        done();
+        return pages.mine().then(function () { app.insertBefore(msg('ok', '證明照片已上傳。'), app.firstChild); });
+      }).catch(function (e) { done(); alert(e.message); });
+    });
+    return [h('label', { for: 'p-' + c.id, class: 'upload small' }, c.hasPhoto ? '📷 換一張證明照片' : '📷 補傳證明照片'), input];
+  }
+
+  pages.scDecide = function (id) {
+    return api('scDecideView', { id: id }).then(function (d) {
+      var c = d.change;
+      var parts = [h('h1', null, c.type + '申請・審核'), h('p', null, h('b', null, c.name)), changeCard(c)];
+      if (d.plan && d.plan.length) {
+        parts.push(h('div', { class: 'card' }, h('h2', null, '逐日班別'),
+          d.plan.map(function (p) {
+            return row(dateLabel(p.date), !p.known ? '還沒排班' : p.working ? p.code + '（' + p.start + '–' + p.end + '）' : '休假日，不算');
+          })));
+      }
+      if (d.photo) {
+        parts.push(h('div', { class: 'card' }, h('h2', null, '證明照片'),
+          h('a', { href: d.photo, target: '_blank' }, h('img', { src: d.photo, class: 'photo', alt: '請假證明照片' })),
+          h('p', { class: 'muted' }, '點照片可以放大。')));
+      }
+      if (!d.canDecide.ok) {
+        parts.push(msg('warn', d.canDecide.reason));
+      } else {
+        var note = h('textarea', { maxlength: '200', placeholder: '例如：下次請提早一週申請（可不填）' });
+        var go = function (approve) {
+          return function () {
+            if (!confirm(approve ? '確定核准？' : '確定不核准？')) return;
+            loading('處理中…');
+            api('scDecide', { id: id, approve: approve, note: note.value }).then(function (x) {
+              render(msg('ok', '已' + (approve ? '核准' : '不核准') + '，系統已通知申請人' +
+                (approve && c.type === '換班' ? '和換班的同仁' : '') + '。'), changeCard(x.change), closeButton());
+            }).catch(showError);
+          };
+        };
+        parts.push(h('div', { class: 'card' },
+                     h('label', null, '審核意見（選填）'), note,
+                     h('p', { class: 'muted' }, '填寫的內容會一起通知申請人。')),
+                   h('button', { onclick: go(true) }, '准'),
+                   h('button', { class: 'danger', onclick: go(false) }, '不准'));
+      }
+      parts.push(closeButton());
+      render(parts);
+    });
+  };
+
   function showBind(d) {
     if (d.bindStatus === '待確認') {
       return render(msg('warn', '您已申請綁定為「' + d.bindName + '」，等待管理者確認。'),
@@ -513,7 +928,8 @@
   // LINE 小網頁的視窗標題顯示 document.title，依頁面換掉，避免加班頁也寫著「提前下班」
   var TITLES = {
     apply: '提前下班申請', agree: '提前下班申請', report: '提前下班申請', decide: '提前下班申請',
-    overtime: '加班申請', otDecide: '加班申請', mine: '我的申請', bind: '綁定員工身分'
+    overtime: '加班申請', otDecide: '加班申請', mine: '我的申請', bind: '綁定員工身分',
+    swap: '換班申請', change: '改班申請', leave: '請假申請', scDecide: '班表異動審核'
   };
 
   function start() {
@@ -528,7 +944,7 @@
       var fn = pages[page];
       if (!fn) return render(msg('err', '未知的頁面：' + page));
       if (TITLES[page]) document.title = TITLES[page];
-      if ((page === 'agree' || page === 'report' || page === 'decide' || page === 'otDecide') && !q.get('id')) {
+      if ((page === 'agree' || page === 'report' || page === 'decide' || page === 'otDecide' || page === 'scDecide') && !q.get('id')) {
         return render(msg('err', '網址缺少申請編號。'));
       }
       loading();

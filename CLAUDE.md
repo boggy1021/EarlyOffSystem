@@ -1,18 +1,18 @@
 # EarlyOffSystem
 
-LINE 提前下班申請系統（2026-11-14 起也處理加班申請）。規格見 `提前下班申請系統 規格書.md`，部署步驟見 `部署步驟.md`。
+LINE 提前下班申請系統（2026-11-14 起也處理加班申請；2026-12-02 起處理換班、改班、請假）。規格見 `提前下班申請系統 規格書.md`，部署步驟見 `部署步驟.md`。
 
 **接續開發前先讀 `開發紀錄.md`**：目前狀態、部署 ID 與網址、待辦與待決事項。開頭若有「⏰ 下次在 DrChenOffice 開工」清單（電腦名稱用 `hostname` 確認），**對話一開始就主動提醒使用者逐項處理**。
 
 ## 架構
 - `src/`：Google Apps Script（clasp 推送）。同一個網頁應用程式 `/exec` 同時是 LIFF 的 JSON API 和 Messaging API Webhook（`doPost` 依 body 有沒有 `events` 分流）。
 - `liff/`：LIFF 前端，GitHub Actions 部署到 GitHub Pages。Apps Script 的 HtmlService 跑在 googleusercontent iframe 裡，`liff.init` / `shareTargetPicker` 不可靠，所以前端不放在 Apps Script。
-- 資料：Apps Script 綁定的 Google 試算表，七個工作表（員工、班表、申請、同意紀錄、通報紀錄、加班申請、設定）。欄位依表頭名稱對應（`Repo.js` 的 `TABLES`）。
+- 資料：Apps Script 綁定的 Google 試算表，八個工作表（員工、班表、申請、同意紀錄、通報紀錄、加班申請、班表異動、設定）。欄位依表頭名稱對應（`Repo.js` 的 `TABLES`）。
 
 ## 檔案分工
-- 純邏輯（可在 Node 測試，不能呼叫 Apps Script 服務）：`ShiftConfig.js`、`Shift.js`、`Rules.js`（提前下班）、`Overtime.js`（加班）。
+- 純邏輯（可在 Node 測試，不能呼叫 Apps Script 服務）：`ShiftConfig.js`、`Shift.js`、`Rules.js`（提前下班）、`Overtime.js`（加班）、`ShiftChange.js`（換班、改班、請假）。
 - `Shift.js` / `ShiftConfig.js` 移植自 `../OvertimeSalary/loaders.py`、`config.py`。**加班費專案改班別或班別修訂時，這裡要同步改**，然後跑 `npm run parity`。
-- `Api.js`：所有 API 動作；每個動作都先驗證 LIFF ID token，再在 script lock 內執行。
+- `Api.js`：所有 API 動作（班表異動的動作在 `ShiftChangeApi.js`，`API_ACTIONS` 用包一層函式的方式引用，因為它比 `Api.js` 晚載入）；每個動作都先驗證 LIFF ID token，再在 script lock 內執行。
 - `Repo.js`：試算表讀寫；日期、時間以「yyyy-MM-dd」「HH:mm」文字存放。
 
 ## 規則重點（實作決策）
@@ -27,8 +27,9 @@ LINE 提前下班申請系統（2026-11-14 起也處理加班申請）。規格�
 - 通知主管：通知所有已綁定的主管，最先決定者為準；已核准的申請在表定下班前仍可被通報；主管核准後不能再通報。追加通報不再推播。
 - 綁定由管理者在「員工」表把「綁定狀態」改成「已確認」，不推播。
 - **加班申請**（2026-11-14）：一律由主管或**加班審核人**核准（推播所有已綁定的主管與加班審核人，最先決定者為準，不能決定自己的）。加班審核人 = 「員工」表「加班審核」為「是」的人（護理長、組長；角色仍是護理師，提前下班規則不受影響，`Api.js` 的 `isOtApprover_`）。不經同仁、不分享群組。可申請今天（事前／事後）及往前「加班補登天數」（預設 7）內的日期，不能申請未來。時段不能和表定上班（實際時段，▲ 已提早）重疊、不能和自己同日待決／已核准的加班重疊、不跨日；休假日可申請。主管決定前可取消。狀態沿用 `STATUS`（待主管決定／已核准／已駁回／已取消）。
-- 圖文選單三格：我想提前下班（`page=apply`）／申請加班（`page=overtime`）／我的申請（`page=mine`）。綁定不放選單，未綁定的人點任一格會被導到綁定頁。
+- 圖文選單六格（2026-12-02 起，大型 2500×1686）：上排 我想提前下班（`page=apply`）／申請加班（`page=overtime`）／我的申請（`page=mine`），下排 換班（`page=swap`）／改班（`page=change`）／請假（`page=leave`）。圖片由 `tools/make_richmenu.py` 產生。綁定不放選單，未綁定的人點任一格會被導到綁定頁。
 - **班表每天自動匯入**（2026-11-16，`ScheduleImport.js` 的 `cronImportSchedule`，每天 05:00）：上個月、這個月、下個月；排班表每年一個檔（`115年排班表.xlsx`…），跨年到「班表檔案ID」所在資料夾找「NNN年排班表.xlsx」。檔案 modifiedTime 沒變就略過（Script Properties `AUTO_IMPORT_STATE`）。有錯誤、新增員工、無法辨識的代號時推播主管；結果寫在設定「上次自動匯入」。**因此換班要改 Drive 上的排班表**，直接改「班表」工作表會被覆蓋。上傳 Excel 要用「管理版本 → 上傳新版本」保留檔案 ID（暫行換班流程見開發紀錄「換班的暫行做法」）。
+- **班表異動**（2026-12-02，`ShiftChange.js`、`ShiftChangeApi.js`，「班表異動」工作表，「類型」欄區分換班／改班／請假）：員工本人發起，一律由**主管**核准（加班審核人不行），不擋任何換法。**原始排班表不動**：系統用的班表 = 匯入的「班表」+ 已核准的異動（`Repo.js` 的 `scheduleRows_`，提前下班、加班都讀它，不要直接讀「班表」工作表）。換班 = 兩人在「我的日期」與「對方的日期」各自互換格子（同一天就只換一次），只能和同職稱換，不用對方按同意（勾「已取得對方同意」給主管看），核准後雙方都推播。改班只能選班別代號（行政、清潔只有 V）。換班、改班的日期要在已匯入班表的月份內。請假：假別沿用加班費專案 `LEAVE_TYPES`，但不含天災停班、扣時數；「時段」（要在當天上班時間內，頭尾的請假會縮短上下班，中間的記 `leaveStart/leaveEnd`，`onDutyAt` 排除）或「整天＋日期區間」（一張單，休假日不算，還沒排班的月份也可以先請）；同一人的請假不能重疊。可補申請「異動補登天數」（預設 7）。證明照片選填，前端壓縮後存到「證明照片資料夾ID」（留白會自動建立），主管審核頁看得到，可事後補傳。主管決定前申請人可以取消。
 - Webhook 無法驗證簽章（Apps Script 讀不到 header），所以只做回覆；會改資料的動作都走 API。
 
 ## 開發

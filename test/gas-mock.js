@@ -79,6 +79,15 @@ function createEnv(opts = {}) {
   const cache = {};
   const pushes = [];
   const clock = { now: opts.now || Date.UTC(2026, 10, 10, 7, 0) };   // 2026-11-10 15:00 台北
+  const drive = { folders: [], files: {}, n: 0 };
+  const folderObj = (id) => ({
+    getId: () => id,
+    createFile: (blob) => {
+      const fid = 'file' + (++drive.n);
+      drive.files[fid] = { blob, folder: id, trashed: false };
+      return { getId: () => fid };
+    }
+  });
 
   class FakeDate extends Date {
     constructor(...a) { if (a.length) super(...a); else super(clock.now); }
@@ -106,7 +115,20 @@ function createEnv(opts = {}) {
       formatDate: (d, tz, p) => fmtTaipei(d, p),
       computeDigest: (alg, s) => [...crypto.createHash('sha256').update(s).digest()],
       base64EncodeWebSafe: (b) => Buffer.from(b).toString('base64url'),
+      base64Encode: (b) => Buffer.from(b).toString('base64'),
+      base64Decode: (s) => [...Buffer.from(s, 'base64')],
+      newBlob: (bytes, type, name) => ({ bytes, type, name, getBytes: () => bytes, getContentType: () => type }),
       DigestAlgorithm: { SHA_256: 'sha256' }
+    },
+    // 記憶體版 Drive：只有請假證明照片會用到
+    DriveApp: {
+      createFolder: (name) => { drive.folders.push(name); return folderObj('F' + drive.folders.length); },
+      getFolderById: (id) => folderObj(id),
+      getFileById: (id) => {
+        const f = drive.files[id];
+        if (!f) throw new Error('no file ' + id);
+        return { getBlob: () => f.blob, setTrashed: (t) => { f.trashed = t; } };
+      }
     },
     UrlFetchApp: {
       fetch: (url, o) => {
@@ -141,7 +163,7 @@ function createEnv(opts = {}) {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
-  return { ctx, ss, pushes, clock, props };
+  return { ctx, ss, pushes, clock, props, drive };
 }
 
 module.exports = { createEnv, fmtTaipei };

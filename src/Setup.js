@@ -32,7 +32,8 @@ function setupSheets() {
       var col = header.indexOf(c[1]) + 1;
       var rng = sh.getRange(2, col, sh.getMaxRows() - 1, 1);
       if (c[2] === 'date' || c[2] === 'time' || c[0] === 'empId' || c[0] === 'voterEmpId' ||
-          c[0] === 'reporterEmpId' || c[0] === 'supervisorEmpId' || c[0] === 'value') {
+          c[0] === 'reporterEmpId' || c[0] === 'supervisorEmpId' || c[0] === 'otherEmpId' ||
+          c[0] === 'value' || c[0] === 'edits') {
         rng.setNumberFormat('@');
       } else if (c[2] === 'ts') {
         rng.setNumberFormat('yyyy-mm-dd hh:mm:ss');

@@ -33,7 +33,10 @@ function isWorking(shift) {
 
 /** 某個時刻（當天分鐘）是否在上班時間內：上班時間（含）～下班時間（不含），用實際排定時段（▲ 已提早）。 */
 function onDutyAt(shift, min) {
-  return isWorking(shift) && shift.start <= min && min < shift.end;
+  // 班中間請了時段假（ShiftChange.js 的 leaveStart／leaveEnd）：那段時間不算在班
+  var onLeave = typeof shift === 'object' && shift !== null && typeof shift.leaveStart === 'number' &&
+                shift.leaveStart <= min && min < shift.leaveEnd;
+  return isWorking(shift) && shift.start <= min && min < shift.end && !onLeave;
 }
 
 /** 比較下班時間用沒有 ▲ 提早的時段（開門班和同班別視為同時下班）。 */

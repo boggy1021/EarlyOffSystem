@@ -86,3 +86,28 @@ label { display: block; margin: 12px 0 6px; font-weight: 600; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+/* 班表異動（換班、改班、請假） */
+.chip {
+  display: inline-block; padding: 0 8px; border-radius: 6px;
+  font-size: 13px; font-weight: 700; border: 1px solid var(--gray); color: #374151;
+}
+.preview { margin-top: 12px; border: 1px solid #b7e4c7; background: #eef9f2; border-radius: 10px; padding: 10px 12px; }
+label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 14px; }
+label.check input { width: 22px; height: 22px; accent-color: var(--green-dark); }
+.segs { display: flex; }
+.segs .seg {
+  flex: 1; margin: 0; border-radius: 0; padding: 10px 0; font-size: 15px; font-weight: 500;
+  background: #fff; color: var(--text); border: 1px solid #c9ced6;
+}
+.segs .seg:first-child { border-radius: 10px 0 0 10px; }
+.segs .seg:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+.segs .seg.on { background: var(--green-dark); border-color: var(--green-dark); color: #fff; font-weight: 700; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.file-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+label.upload {
+  display: flex; align-items: center; justify-content: center; min-height: 56px; margin: 0;
+  border: 2px dashed #c9ced6; border-radius: 10px; background: #fafbfc; font-weight: 500; cursor: pointer;
+}
+label.upload.small { min-height: 44px; margin-top: 10px; }
+img.photo { display: block; max-width: 100%; border-radius: 8px; margin-top: 8px; }
+.badge.已取消 { background: var(--gray); }

@@ -60,6 +60,22 @@ var TABLES = {
       ['decisionNote', '審核意見']
     ]
   },
+  // 換班、改班、請假共用一張表（「類型」欄區分）。「異動內容」是換班／改班的格子異動（JSON）。
+  CHG: {
+    name: '班表異動',
+    cols: [
+      ['id', '申請ID'], ['type', '類型'], ['empId', '員工編號'], ['name', '姓名'],
+      ['date', '日期', 'date'], ['dateTo', '結束日期', 'date'],
+      ['otherEmpId', '對方編號'], ['otherName', '對方姓名'], ['otherDate', '對方日期', 'date'],
+      ['edits', '異動內容'], ['summary', '異動說明'],
+      ['leaveType', '假別'], ['leaveMode', '請假方式'], ['start', '開始時間', 'time'], ['end', '結束時間', 'time'],
+      ['minutes', '請假分鐘'], ['workDays', '上班日數'],
+      ['agreed', '已取得對方同意', 'bool'], ['covered', '已找好代班', 'bool'], ['reason', '原因'],
+      ['photoId', '證明照片'], ['createdAt', '申請時間', 'ts'], ['status', '狀態'],
+      ['supervisorEmpId', '主管編號'], ['supervisorName', '主管姓名'], ['decidedAt', '決定時間', 'ts'],
+      ['decisionNote', '審核意見']
+    ]
+  },
   SETTINGS: {
     name: '設定',
     cols: [['key', '項目'], ['value', '值'], ['desc', '說明']]
@@ -77,6 +93,8 @@ var SETTING_DEFAULTS = [
   ['留守寬容分鐘', 15, '同意者的表定下班最多可以比申請人早幾分鐘（例如 11-5 申請時 7-5 仍可同意）'],
   ['群組名稱', '淨新洗腎室', '申請頁提示要分享到哪個 LINE 群組（只填名稱，畫面會顯示成「淨新洗腎室」群組）'],
   ['加班補登天數', 7, '加班申請最多可以補登幾天前（0 = 只能申請今天）'],
+  ['異動補登天數', 7, '換班、改班、請假最多可以補申請幾天前（0 = 只能申請今天以後）'],
+  ['證明照片資料夾ID', '', '請假證明照片存放的 Drive 資料夾（留白 = 第一次上傳時自動建立，只有管理者看得到）'],
   ['班表檔案ID', '', 'Google Drive 上排班表 xlsx 的檔案 ID 或網址（匯入班表時會自動更新）'],
   ['上次自動匯入', '', '每天清晨自動匯入班表的結果（系統寫入，不用改）']
 ];
@@ -243,6 +261,8 @@ function settings_() {
     toleranceMin: isNaN(parseInt(out['留守寬容分鐘'], 10)) ? 15 : parseInt(out['留守寬容分鐘'], 10),
     groupName: String(out['群組名稱'] || ''),
     otBackDays: isNaN(parseInt(out['加班補登天數'], 10)) ? 7 : Math.max(0, parseInt(out['加班補登天數'], 10)),
+    scBackDays: isNaN(parseInt(out['異動補登天數'], 10)) ? 7 : Math.max(0, parseInt(out['異動補登天數'], 10)),
+    photoFolderId: String(out['證明照片資料夾ID'] || ''),
     scheduleFileId: String(out['班表檔案ID'] || ''),
     lastAutoImport: String(out['上次自動匯入'] || '')
   };
@@ -272,14 +292,60 @@ function shiftFromRow_(r) {
   var t = function (s) { return s ? hmToMin(s) : null; };
   return { empId: r.empId, name: r.name, date: r.date, start: t(r.start), end: t(r.end),
            baseStart: t(r.baseStart), baseEnd: t(r.baseEnd), raw: r.raw,
-           breakStart: t(r.breakStart), breakEnd: t(r.breakEnd) };
+           breakStart: t(r.breakStart), breakEnd: t(r.breakEnd),
+           leaveStart: t(r.leaveStart), leaveEnd: t(r.leaveEnd), note: r.note || '' };
+}
+
+/** 行政、清潔人員的 V 時段（依「員工」表角色）；其他人 null。 */
+function staffShiftResolver_() {
+  var roleOf = {};
+  employees_().forEach(function (e) { roleOf[e.empId] = e.role; });
+  return function (empId) { return STAFF_SHIFTS[roleOf[empId]] || null; };
+}
+
+/**
+ * 系統用的班表列 = 匯入的「班表」+ 已核准的換班、改班、請假（ShiftChange.js）。
+ * 提前下班、加班、班表異動都讀這裡，不直接讀「班表」工作表。
+ */
+function scheduleRows_() {
+  var approved = changes_().filter(function (c) { return c.status === STATUS.APPROVED; });
+  return applyScheduleChanges(readAll_(TABLES.SCHED), approved, staffShiftResolver_());
 }
 
 /** 某天的班表（只回傳有上班時段的人）。 */
 function shiftsOn_(date) {
-  return readAll_(TABLES.SCHED)
+  return scheduleRows_()
     .filter(function (r) { return r.date === date && r.start && r.end; })
     .map(shiftFromRow_);
+}
+
+// ── 班表異動 ─────────────────────────────────────────────
+
+function changeFromRow_(r) {
+  var edits = [];
+  try { edits = r.edits ? JSON.parse(r.edits) : []; } catch (e) { edits = []; }
+  return {
+    _row: r._row, id: r.id, type: r.type, empId: r.empId, name: r.name, date: r.date, dateTo: r.dateTo,
+    otherEmpId: r.otherEmpId, otherName: r.otherName, otherDate: r.otherDate, edits: edits,
+    leaveType: r.leaveType, leaveMode: r.leaveMode,
+    start: r.start ? hmToMin(r.start) : null, end: r.end ? hmToMin(r.end) : null,
+    minutes: parseInt(r.minutes, 10) || 0, workDays: parseInt(r.workDays, 10) || 0,
+    agreed: r.agreed, covered: r.covered, reason: r.reason, photoId: r.photoId,
+    createdMs: r.createdAt, status: r.status, supervisorEmpId: r.supervisorEmpId,
+    supervisorName: r.supervisorName, decidedMs: r.decidedAt, decisionNote: r.decisionNote || ''
+  };
+}
+
+/** 全部異動紀錄。還沒跑「初始化工作表」（沒有「班表異動」表）時當作沒有。 */
+function changes_() {
+  if (!ss_().getSheetByName(TABLES.CHG.name)) return [];
+  return readAll_(TABLES.CHG).map(changeFromRow_);
+}
+
+function findChange_(id) {
+  var all = changes_();
+  for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
+  throw apiError_('NOT_FOUND', '找不到這筆申請。');
 }
 
 function requestFromRow_(r) {

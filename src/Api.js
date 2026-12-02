@@ -18,6 +18,13 @@ var API_ACTIONS = {
   otCancel: apiOtCancel_,
   otDecideView: apiOtDecideView_,
   otDecide: apiOtDecide_,
+  // 班表異動在 ShiftChangeApi.js（比這個檔晚載入），呼叫時才取函式
+  scForm: function (w, b) { return apiScForm_(w, b); },
+  scApply: function (w, b) { return apiScApply_(w, b); },
+  scCancel: function (w, b) { return apiScCancel_(w, b); },
+  scPhoto: function (w, b) { return apiScPhoto_(w, b); },
+  scDecideView: function (w, b) { return apiScDecideView_(w, b); },
+  scDecide: function (w, b) { return apiScDecide_(w, b); },
   bindOptions: apiBindOptions_,
   bind: apiBind_
 };
@@ -180,7 +187,8 @@ function apiMe_(who) {
     eligibleCount: ctx.eligibleCount,
     threshold: cfg.threshold, timeoutMin: cfg.timeoutMin, groupName: cfg.groupName,
     requests: ctx.mine.slice().reverse().map(function (r) { return summary_(r, cfg); }),
-    overtimes: myRecentOvertimes_(emp, now, cfg)
+    overtimes: myRecentOvertimes_(emp, now, cfg),
+    changes: myRecentChanges_(emp, now, cfg)
   };
 }
 
@@ -389,7 +397,7 @@ function apiOtForm_(who) {
   var now = now_(), cfg = settings_();
   var dates = overtimeDates(now.date, cfg.otBackDays);
   var mine = {};
-  readAll_(TABLES.SCHED).forEach(function (r) {
+  scheduleRows_().forEach(function (r) {
     if (r.empId === emp.empId && r.start && r.end && dates.indexOf(r.date) >= 0 && !mine[r.date]) {
       mine[r.date] = shiftFromRow_(r);
     }

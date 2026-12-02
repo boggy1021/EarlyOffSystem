@@ -1,4 +1,8 @@
-"""產生 LINE 圖文選單圖片（2500×843，三格）。
+"""產生 LINE 圖文選單圖片（2500×1686，大型 2×3 六格；2026-12-02 由三格改為六格）。
+
+上排和原本三格相同（同仁不用重新記位置），下排新增換班、改班、請假。
+LINE 官方帳號後台：版型選「大型」六格，區塊 A～F 依序連到
+?page=apply、?page=overtime、?page=mine、?page=swap、?page=change、?page=leave。
 
 用法：python tools/make_richmenu.py [輸出路徑]（需要 Pillow 與 Windows 的微軟正黑體）
 預設輸出 assets/richmenu.png。改文字或顏色後重新執行即可。
@@ -8,7 +12,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 2500, 843
+W, H = 2500, 1686
+ROW_H = 843
 S = 2                                   # 先畫兩倍大再縮小，邊緣比較平滑
 GREEN = (6, 199, 85)
 DARK = (31, 35, 40)
@@ -21,12 +26,30 @@ FONT_DIR = Path('C:/Windows/Fonts')
 BOLD = str(FONT_DIR / 'msjhbd.ttc')
 REG = str(FONT_DIR / 'msjh.ttc')
 
-# (標題, 副標, 圖示, 背景, 主色, 副標色)
+# (標題, 副標, 圖示)
 CELLS = [
-    ('我想提前下班', '送出申請', 'clock', GREEN, WHITE, (220, 252, 231)),
-    ('申請加班', '事前申請・事後補登', 'overtime', WHITE, DARK, GRAY),
-    ('我的申請', '查進度・取消', 'list', LIGHT, DARK, GRAY),
+    ('我想提前下班', '送出申請', 'clock'),
+    ('申請加班', '事前申請・事後補登', 'overtime'),
+    ('我的申請', '查進度・取消', 'list'),
+    ('換班', '和同仁互換班別', 'swap'),
+    ('改班', '改自己的班別', 'change'),
+    ('請假', '幾點到幾點・整天', 'leave'),
 ]
+MINE = 2   # 「我的申請」的位置：唯一和其他格不同的一格
+
+MINT = (232, 247, 238)
+MINT2 = (220, 243, 229)
+PALE = (243, 244, 246)
+DEEP_GREEN = (4, 122, 53)
+
+# 配色版本：一般格底色、「我的申請」底色、「我的申請」標題色、格線色、格線粗細
+STYLES = {
+    'A': dict(bg=WHITE, mine=MINT, mine_title=DARK, line=LINE, line_w=4),        # 全白＋我的申請淡綠
+    'B': dict(bg=WHITE, mine=PALE, mine_title=DARK, line=LINE, line_w=4),        # 全白＋我的申請淡灰
+    'C': dict(bg=LIGHT, mine=MINT2, mine_title=DARK, line=WHITE, line_w=14),     # 淺灰卡片＋白色粗格線
+    'D': dict(bg=WHITE, mine=MINT, mine_title=DEEP_GREEN, line=LINE, line_w=4),  # A＋我的申請標題綠色
+}
+DEFAULT_STYLE = 'A'
 
 
 def s(v):
@@ -86,7 +109,44 @@ def icon_overtime(d, cx, cy, r, color, bg):
     d.line([ax, ay - s(22), ax, ay + s(22)], fill=bg, width=s(12))
 
 
-ICONS = {'clock': icon_clock, 'overtime': icon_overtime, 'list': icon_list, 'person': icon_person}
+def icon_swap(d, cx, cy, r, color, bg):
+    w = s(16)
+    # 上：往右的箭頭；下：往左的箭頭
+    y1, y2 = cy - r * 0.38, cy + r * 0.38
+    d.line([cx - r, y1, cx + r * 0.9, y1], fill=color, width=w)
+    d.line([cx + r * 0.9, y1, cx + r * 0.45, y1 - r * 0.42], fill=color, width=w)
+    d.line([cx - r * 0.9, y2, cx + r, y2], fill=color, width=w)
+    d.line([cx - r * 0.9, y2, cx - r * 0.45, y2 + r * 0.42], fill=color, width=w)
+
+
+def calendar(d, cx, cy, r, color):
+    w = s(16)
+    x0, y0, x1, y1 = cx - r, cy - r * 0.85, cx + r, cy + r
+    d.rounded_rectangle([x0, y0, x1, y1], radius=s(24), outline=color, width=w)
+    d.line([x0, y0 + r * 0.5, x1, y0 + r * 0.5], fill=color, width=w)
+    for xx in (cx - r * 0.5, cx + r * 0.5):
+        d.line([xx, y0 - r * 0.25, xx, y0 + r * 0.2], fill=color, width=w)
+    return x0, y0 + r * 0.5, x1, y1
+
+
+def icon_change(d, cx, cy, r, color, bg):
+    x0, top, x1, y1 = calendar(d, cx, cy, r, color)
+    my = (top + y1) / 2
+    d.line([cx - r * 0.45, my, cx - r * 0.1, my + r * 0.32], fill=color, width=s(16))
+    d.line([cx - r * 0.1, my + r * 0.32, cx + r * 0.5, my - r * 0.3], fill=color, width=s(16))
+
+
+def icon_leave(d, cx, cy, r, color, bg):
+    x0, top, x1, y1 = calendar(d, cx, cy, r, color)
+    my = (top + y1) / 2
+    # 月曆上的太陽（休息）
+    d.ellipse([cx - r * 0.22, my - r * 0.22, cx + r * 0.22, my + r * 0.22], fill=color)
+    for dx, dy in ((0.42, 0), (-0.42, 0), (0, 0.4), (0, -0.4)):
+        d.line([cx + r * dx * 0.8, my + r * dy * 0.8, cx + r * dx * 1.15, my + r * dy * 1.15], fill=color, width=s(10))
+
+
+ICONS = {'clock': icon_clock, 'overtime': icon_overtime, 'list': icon_list, 'person': icon_person,
+         'swap': icon_swap, 'change': icon_change, 'leave': icon_leave}
 
 
 def centered(d, cx, y, text, font, fill):
@@ -94,21 +154,29 @@ def centered(d, cx, y, text, font, fill):
     d.text((cx - (r - l) / 2 - l, y - t), text, font=font, fill=fill)
 
 
-def main(out):
+def main(out, style=DEFAULT_STYLE):
+    st = STYLES[style]
     img = Image.new('RGB', (s(W), s(H)), WHITE)
     d = ImageDraw.Draw(img)
     title_f = ImageFont.truetype(BOLD, s(118))
     sub_f = ImageFont.truetype(REG, s(60))
     bounds = [0, 833, 1667, 2500]
-    for i, (title, sub, icon, bg, fg, subc) in enumerate(CELLS):
-        x0, x1 = s(bounds[i]), s(bounds[i + 1])
-        d.rectangle([x0, 0, x1, s(H)], fill=bg)
+    for i, (title, sub, icon) in enumerate(CELLS):
+        bg = st['mine'] if i == MINE else st['bg']
+        fg = st['mine_title'] if i == MINE else DARK
+        subc = GRAY
+        col, top = i % 3, (i // 3) * ROW_H
+        x0, x1 = s(bounds[col]), s(bounds[col + 1])
+        d.rectangle([x0, s(top), x1, s(top + ROW_H)], fill=bg)
         cx = (x0 + x1) / 2
-        ICONS[icon](d, cx, s(270), s(130), GREEN if bg != GREEN else WHITE, bg)
-        centered(d, cx, s(500), title, title_f, fg)
-        centered(d, cx, s(660), sub, sub_f, subc)
-    # 白色格之間的分隔線
-    d.line([s(1667), s(90), s(1667), s(H - 90)], fill=LINE, width=s(4))
+        ICONS[icon](d, cx, s(top + 270), s(130), GREEN if bg != GREEN else WHITE, bg)
+        centered(d, cx, s(top + 500), title, title_f, fg)
+        centered(d, cx, s(top + 660), sub, sub_f, subc)
+    # 格子之間的分隔線
+    lw = s(st['line_w'])
+    d.line([0, s(ROW_H), s(W), s(ROW_H)], fill=st['line'], width=lw)
+    for x in (833, 1667):
+        d.line([s(x), 0, s(x), s(H)], fill=st['line'], width=lw)
     img = img.resize((W, H), Image.LANCZOS)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)
@@ -116,5 +184,7 @@ def main(out):
 
 
 if __name__ == '__main__':
+    # 用法：python tools/make_richmenu.py [版本 A/B/C/D] [輸出路徑]
+    style = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_STYLE
     default = Path(__file__).resolve().parents[1] / 'assets' / 'richmenu.png'
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else default)
+    main(Path(sys.argv[2]) if len(sys.argv) > 2 else default, style)
