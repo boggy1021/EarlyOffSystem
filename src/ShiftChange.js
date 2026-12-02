@@ -303,14 +303,16 @@ var LATEST_LEAVE_BG = '#DDEBF7';   // 請假：淡藍底（代號不動，加班
 
 /**
  * 已核准的異動 → 要寫進排班表格子的內容（依核准先後；同一格後面的蓋前面的）。
- * 回傳 {'yyyy-MM-dd|empId': {date, empId, name, code: 新代號|null（null = 不改代號）, bg, notes: []}}
+ * 回傳 {'yyyy-MM-dd|empId': {date, empId, name, code: 新代號|null（null = 不改代號）, bg, notes: [],
+ *        tag: 請假時在班別代號下一行加的字（「請假」或「請假 13:00–16:50」），沒有請假是 ''}}
  * decidedText(ch) 回傳「庚 12/2 核准」這類文字。
+ * 最新班表會給全體同仁看，所以格子與註解都只寫「請假」，不寫假別（病假、生理假等屬於個人隱私）。
  */
 function latestCellEdits(changes, decidedText) {
   var out = {};
   var cell = function (date, empId, name) {
     var k = date + '|' + empId;
-    if (!out[k]) out[k] = { date: date, empId: empId, name: name, code: null, bg: '', notes: [] };
+    if (!out[k]) out[k] = { date: date, empId: empId, name: name, code: null, bg: '', notes: [], tag: '' };
     return out[k];
   };
   changes.slice().sort(function (a, b) { return (a.decidedMs || 0) - (b.decidedMs || 0); }).forEach(function (ch) {
@@ -328,12 +330,26 @@ function latestCellEdits(changes, decidedText) {
       datesBetween(rg.from, rg.to).forEach(function (d) {
         var c = cell(d, ch.empId, ch.name);
         if (!c.bg) c.bg = LATEST_LEAVE_BG;
-        c.notes.push(ch.leaveType + (ch.leaveMode === LEAVE_MODE.DAYS ? ' 整天'
-          : ' ' + minToHm(ch.start) + '–' + minToHm(ch.end) + '（' + durationText(ch.minutes) + '）') + '，' + by);
+        var what = ch.leaveMode === LEAVE_MODE.DAYS ? '請假' : '請假 ' + minToHm(ch.start) + '–' + minToHm(ch.end);
+        c.tag = c.tag ? c.tag + '、' + what.replace('請假 ', '') : what;
+        c.notes.push(what + (ch.leaveMode === LEAVE_MODE.DAYS ? '（整天）' : '（' + durationText(ch.minutes) + '）') + '，' + by);
       });
     }
   });
   return out;
+}
+
+/**
+ * 請假的格子：在班別代號下一行加「請假」。加班費程式和本系統的 parseCode 都把班別以外的字當備註，
+ * 仍讀成原本的班，不會算錯；看 Excel 的人一眼就知道這格請假。
+ * 只加在能辨識的上班代號上：休假（off）不用加；行政、清潔的 V 必須單獨一格才讀得懂（加班費
+ * staff.py 比對整格 == 'V'），所以 V 和無法辨識的代號只加底色與註解。回傳新的格子文字，不加就回傳 null。
+ */
+function leaveCellText(cellText, tag, date) {
+  if (!tag) return null;
+  var p = parseCode(cellText, date);
+  if (p.off || p.unknown) return null;
+  return String(cellText).replace(/\s+$/, '') + '\n' + tag;
 }
 
 /** 班表代號 → 排班表格子的寫法（「▲ 7-5」→「▲\n7-5」；off 照寫）。 */

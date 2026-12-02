@@ -253,9 +253,22 @@ test('最新班表：換班改代號＋黃底、請假只加藍底註解、同�
   assert.equal(a.notes[0], '換班：7-5 → 11-5（甲 ⇄ 乙），庚 核准');
   assert.equal(b.code, '7-5');                       // 換班的代號，請假不改代號
   assert.equal(b.bg, '#FFF2CC');                     // 先換班（黃底）保留
-  assert.equal(b.notes[1], '特休 13:00–16:50（3 小時 50 分），庚 核准');
+  assert.equal(b.notes[1], '請假 13:00–16:50（3 小時 50 分），庚 核准');   // 不寫假別
+  assert.equal(b.tag, '請假 13:00–16:50');
+  assert.equal(a.tag, '');
   assert.equal(G.codeToCellText('▲ 7-5'), '▲\n7-5');
   assert.equal(G.codeToCellText('消RO 11-6'), '消RO 11-6');
+});
+
+test('最新班表：請假寫在班別下一行，仍讀成原本的班；V、off 不加', () => {
+  const t = G.leaveCellText('▲\n7-5', '請假', '2026-11-10');
+  assert.equal(t, '▲\n7-5\n請假');
+  const p = G.parseCode(t, '2026-11-10');
+  assert.deepEqual([p.code, p.opener, p.unknown, p.note], ['7-5', true, false, '請假']);
+  assert.equal(G.parseCode(G.leaveCellText('消RO 11-6', '請假 13:00–16:50', '2026-11-10'), '2026-11-10').code, '消RO 11-6');
+  assert.equal(G.leaveCellText('V', '請假', '2026-11-10'), null);
+  assert.equal(G.leaveCellText('off', '請假', '2026-11-10'), null);
+  assert.equal(G.leaveCellText('7-5', '', '2026-11-10'), null);
 });
 
 test('最新班表：在月表裡找人與日期的格子（別名、註腳下方的列）', () => {

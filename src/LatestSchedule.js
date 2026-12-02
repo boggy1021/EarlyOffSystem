@@ -1,6 +1,6 @@
 /**
  * 「最新班表」：複製 Drive 上的原始排班表（每年一個檔），把已核准的換班、改班寫進複本的格子
- * （黃底＋註解），請假只加淡藍底＋註解、代號不動，存成「NNN年排班表_最新.xlsx」。
+ * （黃底＋註解），請假在班別代號下一行加「請假」＋淡藍底＋註解（不寫假別），存成「NNN年排班表_最新.xlsx」。
  * 原始排班表不動（2026-12-01 使用者決定）。加班費專案改讀這個檔。
  *
  * 檔名保留「NNN年」：加班費專案 config.year_file 會把「115年」換成別的年份找跨年的檔。
@@ -114,12 +114,13 @@ function writeLatestYear_(src, roc, cells, namesOf, folderId) {
         var pos = locateCell(values, namesOf[c.empId] || [normName(c.name)], +c.date.slice(8, 10));
         if (!pos) { res.missing.push(c.name + ' ' + c.date.slice(5)); return; }
         var rng = sh.getRange(pos.row + 1, pos.col + 1);
-        if (c.code !== null) {
-          rng.setValue(isOffCode(c.code) ? 'off' : codeToCellText(c.code));
-          res.changed++;
-        } else {
-          res.leaves++;
-        }
+        var text = c.code !== null ? (isOffCode(c.code) ? 'off' : codeToCellText(c.code))
+                                   : String(values[pos.row][pos.col] || '');
+        var withLeave = leaveCellText(text, c.tag, c.date);
+        if (withLeave !== null) text = withLeave;
+        if (c.code !== null || withLeave !== null) rng.setValue(text);
+        if (c.code !== null) res.changed++;
+        if (c.tag) res.leaves++;
         rng.setBackground(c.bg);
         rng.setNote(c.notes.join('\n'));
       });
