@@ -577,9 +577,7 @@
           row('四週時數', h('b', null, hrs(mine))),
           h('div', { class: 'muted' },
             '週期 ' + md(cy.start) + '–' + md(cy.end) + '，' + d.role + ' ' + ranked.length + ' 人中第 ' +
-            (ranked.indexOf(mine) + 1) + ' 多（最多 ' + hrs(ranked[0]) + '）'),
-          cy.missingFrom ? h('div', { class: 'muted' },
-            md(cy.missingFrom) + (cy.missingTo !== cy.missingFrom ? '–' + md(cy.missingTo) : '') + ' 還沒排班，沒算進去') : null));
+            (ranked.indexOf(mine) + 1) + ' 多（最多 ' + hrs(ranked[0]) + '）')));
       }
       cell.items.forEach(function (it) {
         lines.push(h('div', { class: 'item' },
