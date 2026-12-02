@@ -11,6 +11,7 @@ function onOpen() {
     .addItem('安裝自動排程（逾時檢查、每日匯入班表）', 'installTriggers')
     .addItem('立即執行一次自動匯入', 'menuRunAutoImport')
     .addItem('立即產生最新班表（含換班、改班、請假標示）', 'menuRebuildLatest')
+    .addItem('查看 LINE 訊息用量', 'menuCheckQuota')
     .addSeparator()
     .addItem('速度測試（看哪裡比較慢）', 'menuSpeedTest')
     .addToUi();
@@ -178,4 +179,9 @@ function cronExpire() {
     lock.releaseLock();
   }
   rebuildLatestIfDirty_();   // 有核准的異動或排班表更新時，重產最新班表（鎖外執行，要 20 秒以上）
+  try {
+    checkQuota_(false);       // 每小時最多查一次 LINE 訊息用量
+  } catch (e) {
+    console.warn('查詢訊息用量：' + e.message);
+  }
 }

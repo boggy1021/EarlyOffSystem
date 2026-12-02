@@ -85,6 +85,9 @@ function createEnv(opts = {}) {
   const clock = { now: opts.now || Date.UTC(2026, 10, 10, 7, 0) };   // 2026-11-10 15:00 台北
   const drive = { folders: [], files: {}, n: 0 };
   const stats = { batchGets: 0 };
+  const mails = [];
+  // LINE 額度：opts.quota = { limit, used }；pushStatus 可模擬推播被拒（429）
+  const line = { limit: 200, used: 0, pushStatus: 200, quotaCalls: 0 };
   const folderObj = (id) => ({
     getId: () => id,
     createFile: (blob) => {
@@ -181,14 +184,22 @@ function createEnv(opts = {}) {
               : { error: 'invalid_request', error_description: err })
           };
         }
+        if (url.includes('/message/quota')) {
+          line.quotaCalls++;
+          const body = url.endsWith('/consumption') ? { totalUsage: line.used }
+            : line.limit === null ? { type: 'none' } : { type: 'limited', value: line.limit };
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify(body) };
+        }
         pushes.push({ url, body: JSON.parse(o.payload) });
-        return { getResponseCode: () => 200, getContentText: () => '{}' };
+        return { getResponseCode: () => line.pushStatus, getContentText: () => '{}' };
       },
       fetchAll: (reqs) => reqs.map((r) => {
         pushes.push({ url: r.url, body: JSON.parse(r.payload), parallel: true });
-        return { getResponseCode: () => 200, getContentText: () => '{}' };
+        return { getResponseCode: () => line.pushStatus, getContentText: () => '{}' };
       })
     },
+    MailApp: { sendEmail: (to, subject, body) => { mails.push({ to, subject, body }); } },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     ContentService: {
       createTextOutput: (s) => ({ s, setMimeType() { return this; } }),
       MimeType: { JSON: 'json' }
@@ -199,7 +210,7 @@ function createEnv(opts = {}) {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
-  return { ctx, ss, pushes, clock, props, drive, stats };
+  return { ctx, ss, pushes, clock, props, drive, stats, mails, line };
 }
 
 module.exports = { createEnv, fmtTaipei };

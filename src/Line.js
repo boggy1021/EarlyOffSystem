@@ -12,6 +12,7 @@ function lineApi_(path, payload) {
   });
   var code = res.getResponseCode();
   if (code !== 200) {
+    if (code === 429) noteQuotaRejected_();
     console.error('LINE ' + path + ' 失敗 ' + code + '：' + res.getContentText());
     return false;
   }
@@ -53,6 +54,7 @@ function flushPushQueue_() {
   }));
   res.forEach(function (r, i) {
     if (r.getResponseCode() !== 200) {
+      if (r.getResponseCode() === 429) noteQuotaRejected_();
       console.error('LINE push 失敗 ' + r.getResponseCode() + '（' + q[i].to + '）：' + r.getContentText());
     }
   });

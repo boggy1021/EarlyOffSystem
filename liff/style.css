@@ -153,3 +153,9 @@ table.sched { border-collapse: separate; border-spacing: 0; font-size: 13px; lin
 .item { padding: 8px 0; border-top: 1px dashed var(--line); }
 .cycle { padding: 6px 0 8px; border-top: 1px dashed var(--line); }
 
+.pending { border-left: 4px solid #e08a00; }
+.pending h2 .count { display: inline-block; margin-left: 6px; min-width: 20px; padding: 0 6px; border-radius: 10px;
+  background: #e08a00; color: #fff; font-size: 13px; text-align: center; }
+.pending-item { display: block; padding: 8px 0; border-top: 1px dashed var(--line); color: inherit; text-decoration: none; }
+.pending-item .kind { display: inline-block; padding: 0 6px; border-radius: 6px; background: #fff4e5; color: #8a4b00; font-size: 12px; }
+.small { font-size: 12px; }

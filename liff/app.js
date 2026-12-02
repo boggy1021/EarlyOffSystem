@@ -201,6 +201,25 @@
 
   var pages = {};
 
+  // 待我審核（主管、加班審核人；2026-12-02 備援：LINE 推播額度用完時，從這裡就看得到要決定的申請）
+  function pendingCard(d) {
+    if (!d.pending) return null;
+    var list = d.pending;
+    return h('div', { class: 'card pending' },
+      h('h2', null, '待我審核', list.length ? h('span', { class: 'count' }, list.length) : null),
+      list.length ? list.map(function (x) {
+        return h('a', { class: 'pending-item', href: liffLink(x.page, x.id) },
+          h('div', null, h('span', { class: 'kind' }, x.kind), ' ', h('b', null, x.name)),
+          h('div', null, x.what),
+          h('div', { class: 'muted' }, '申請時間 ' + x.at));
+      }) : h('p', { class: 'muted' }, '目前沒有等您決定的申請。'),
+      d.quotaText ? h('p', { class: 'muted small' }, 'LINE 通知本月用量：' + d.quotaText) : null);
+  }
+
+  function backToPending() {
+    return h('button', { class: 'secondary', onclick: function () { location.href = liffLink('mine'); } }, '回到待我審核');
+  }
+
   pages.apply = function () {
     return api('me').then(function (d) {
       if (d.bindStatus !== '已確認') return showBind(d);
@@ -238,7 +257,7 @@
   pages.mine = function () {
     return api('me').then(function (d) {
       if (d.bindStatus !== '已確認') return showBind(d);
-      var parts = [h('h1', null, '我的班表與申請'), weekCard(d), h('h2', null, '提前下班（今天）')];
+      var parts = [h('h1', null, '我的班表與申請'), pendingCard(d), weekCard(d), h('h2', null, '提前下班（今天）')];
       if (!d.requests.length) parts.push(h('p', { class: 'muted' }, '今天還沒有申請。'));
       d.requests.forEach(function (r) {
         var active = r.status === '進行中' || r.status === '待主管決定';
@@ -402,7 +421,7 @@
             loading('處理中…');
             api('otDecide', { id: id, approve: approve, note: note.value }).then(function (x) {
               render(msg('ok', '已' + (approve ? '核准' : '不核准') + '，系統已通知申請人。'),
-                overtimeCard(x.overtime), closeButton());
+                overtimeCard(x.overtime), backToPending(), closeButton());
             }).catch(showError);
           };
         };
@@ -480,7 +499,7 @@
             loading('處理中…');
             api('decide', { id: id, approve: approve }).then(function (x) {
               render(msg('ok', '已' + (approve ? '核准' : '不核准') + '，系統已通知申請人。'),
-                requestCard(x.request), closeButton());
+                requestCard(x.request), backToPending(), closeButton());
             }).catch(showError);
           };
         };
@@ -1055,7 +1074,7 @@
             loading('處理中…');
             api('scDecide', { id: id, approve: approve, note: note.value }).then(function (x) {
               render(msg('ok', '已' + (approve ? '核准' : '不核准') + '，系統已通知申請人' +
-                (approve && c.type === '換班' ? '和換班的同仁' : '') + '。'), changeCard(x.change), closeButton());
+                (approve && c.type === '換班' ? '和換班的同仁' : '') + '。'), changeCard(x.change), backToPending(), closeButton());
             }).catch(showError);
           };
         };

@@ -100,7 +100,9 @@ var SETTING_DEFAULTS = [
   ['上次自動匯入', '', '每天清晨自動匯入班表的結果（系統寫入，不用改）'],
   ['最新班表資料夾ID', '', '「NNN年排班表_最新.xlsx」存放的 Drive 資料夾（留白 = 自動在我的雲端硬碟建立「最新排班表勿動」）'],
   ['上次產生最新班表', '', '最新班表的產生結果（系統寫入，不用改）'],
-  ['快速讀取', '', '一次讀完所有表的狀態；寫著「失敗」代表系統變慢了，請在試算表選單執行「速度測試」（系統寫入，不用改）']
+  ['快速讀取', '', '一次讀完所有表的狀態；寫著「失敗」代表系統變慢了，請在試算表選單執行「速度測試」（系統寫入，不用改）'],
+  ['本月訊息用量', '', 'LINE 免費推播額度的本月用量，每小時更新（系統寫入，不用改）'],
+  ['額度提醒Email', '', '訊息用到 80%、用完時寄提醒到這個 Email（留白 = 寄給系統擁有者）']
 ];
 
 function ss_() {
@@ -381,7 +383,9 @@ function settings_() {
     photoFolderId: String(out['證明照片資料夾ID'] || ''),
     latestFolderId: String(out['最新班表資料夾ID'] || ''),
     scheduleFileId: String(out['班表檔案ID'] || ''),
-    lastAutoImport: String(out['上次自動匯入'] || '')
+    lastAutoImport: String(out['上次自動匯入'] || ''),
+    quotaText: String(out['本月訊息用量'] || ''),
+    quotaEmail: String(out['額度提醒Email'] || '').trim()
   };
 }
 

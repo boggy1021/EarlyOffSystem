@@ -195,8 +195,46 @@ function apiMe_(who) {
     overtimes: myRecentOvertimes_(emp, now, cfg),
     changes: myRecentChanges_(emp, now, cfg),
     week: myWeek_(emp, now),
-    canAdjust: isSchedManager_(emp)
+    canAdjust: isSchedManager_(emp),
+    // 備援第 2 層（2026-12-02）：推播額度用完也能在這裡看到要決定的申請
+    pending: isApprover_(emp) ? pendingForMe_(emp, now) : null,
+    quotaText: isApprover_(emp) ? cfg.quotaText : ''
   };
+}
+
+/** 會收到審核推播的人：主管、加班審核人。 */
+function isApprover_(e) {
+  return e.role === ROLE.SUPERVISOR || isOtApprover_(e);
+}
+
+/**
+ * 待我審核：等這個人決定的申請，舊到新。
+ * 主管：今天的提前下班（待主管決定）、加班、換班／改班／請假；加班審核人：只有加班。自己的不列。
+ */
+function pendingForMe_(emp, now) {
+  var sup = emp.role === ROLE.SUPERVISOR, out = [];
+  var when = function (ms) { return ms ? fmt_(new Date(ms), 'MM/dd HH:mm') : ''; };
+  if (sup) {
+    requests_().forEach(function (r) {
+      if (r.status !== STATUS.SUPERVISOR || r.date !== now.date || r.empId === emp.empId) return;
+      out.push({ page: 'decide', id: r.id, kind: '提前下班', name: r.name,
+                 what: '今天 ' + minToHm(r.start) + '–' + minToHm(r.end) + ' 班', at: when(r.createdMs), ms: r.createdMs });
+    });
+  }
+  overtimes_().forEach(function (o) {
+    if (o.status !== STATUS.SUPERVISOR || o.empId === emp.empId) return;
+    out.push({ page: 'otDecide', id: o.id, kind: '加班', name: o.name,
+               what: md_(o.date) + ' ' + minToHm(o.start) + '–' + minToHm(o.end), at: when(o.createdMs), ms: o.createdMs });
+  });
+  if (sup) {
+    changes_().forEach(function (c) {
+      if (c.status !== STATUS.SUPERVISOR || c.empId === emp.empId || c.type === CHANGE_TYPE.ADJUST) return;
+      out.push({ page: 'scDecide', id: c.id, kind: c.type, name: c.name,
+                 what: changeSummary(c), at: when(c.createdMs), ms: c.createdMs });
+    });
+  }
+  return out.sort(function (a, b) { return (a.ms || 0) - (b.ms || 0); })
+            .map(function (x) { delete x.ms; return x; });
 }
 
 function apiApply_(who) {
