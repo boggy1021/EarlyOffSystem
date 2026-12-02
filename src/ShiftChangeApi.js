@@ -317,10 +317,8 @@ function apiScDecide_(who, body) {
   update_(TABLES.CHG, ch._row, {
     status: ch.status, supervisorEmpId: sup.empId, supervisorName: sup.name, decidedAt: nowMs, decisionNote: note
   });
-  if (ok && ch.type !== CHANGE_TYPE.LEAVE) {
-    // 換班、改班核准後要重新產生「最新班表」xlsx（定時工作會處理）
-    PropertiesService.getScriptProperties().setProperty(LATEST_DIRTY_KEY, String(nowMs));
-  }
+  // 核准後要重新產生「最新班表」xlsx（換班、改班改格子，請假加標示；定時工作會處理）
+  if (ok) markLatestDirty_();
   var what = changeSummary(ch);
   var applicant = findEmployee_(ch.empId);
   push_(applicant && applicant.userId, [textMsg_((ok

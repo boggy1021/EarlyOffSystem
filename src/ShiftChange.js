@@ -295,3 +295,74 @@ function applyScheduleChanges(rows, changes, staffShiftOf) {
   });
   return Object.keys(byKey).map(function (k) { return byKey[k]; });
 }
+
+// ── 最新班表（原始排班表的複本 + 已核准的異動）────────────────────────
+
+var LATEST_SWAP_BG = '#FFF2CC';    // 換班、改班：黃底
+var LATEST_LEAVE_BG = '#DDEBF7';   // 請假：淡藍底（代號不動，加班費程式從打卡檔讀請假）
+
+/**
+ * 已核准的異動 → 要寫進排班表格子的內容（依核准先後；同一格後面的蓋前面的）。
+ * 回傳 {'yyyy-MM-dd|empId': {date, empId, name, code: 新代號|null（null = 不改代號）, bg, notes: []}}
+ * decidedText(ch) 回傳「庚 12/2 核准」這類文字。
+ */
+function latestCellEdits(changes, decidedText) {
+  var out = {};
+  var cell = function (date, empId, name) {
+    var k = date + '|' + empId;
+    if (!out[k]) out[k] = { date: date, empId: empId, name: name, code: null, bg: '', notes: [] };
+    return out[k];
+  };
+  changes.slice().sort(function (a, b) { return (a.decidedMs || 0) - (b.decidedMs || 0); }).forEach(function (ch) {
+    var by = decidedText(ch);
+    if (ch.type === CHANGE_TYPE.SWAP || ch.type === CHANGE_TYPE.CHANGE) {
+      (ch.edits || []).forEach(function (e) {
+        var c = cell(e.date, e.empId, e.name);
+        c.code = e.to;
+        c.bg = LATEST_SWAP_BG;
+        c.notes.push(ch.type + '：' + e.from + ' → ' + e.to +
+                     (ch.type === CHANGE_TYPE.SWAP ? '（' + ch.name + ' ⇄ ' + ch.otherName + '）' : '') + '，' + by);
+      });
+    } else if (ch.type === CHANGE_TYPE.LEAVE) {
+      var rg = leaveRange(ch);
+      datesBetween(rg.from, rg.to).forEach(function (d) {
+        var c = cell(d, ch.empId, ch.name);
+        if (!c.bg) c.bg = LATEST_LEAVE_BG;
+        c.notes.push(ch.leaveType + (ch.leaveMode === LEAVE_MODE.DAYS ? ' 整天'
+          : ' ' + minToHm(ch.start) + '–' + minToHm(ch.end) + '（' + durationText(ch.minutes) + '）') + '，' + by);
+      });
+    }
+  });
+  return out;
+}
+
+/** 班表代號 → 排班表格子的寫法（「▲ 7-5」→「▲\n7-5」；off 照寫）。 */
+function codeToCellText(code) {
+  var s = String(code || '').trim();
+  if (s.indexOf(OPENER_MARK) === 0) return OPENER_MARK + '\n' + s.slice(OPENER_MARK.length).trim();
+  return s;
+}
+
+/**
+ * 在一個月份工作表的 values 裡找某人某天的格子（0 起算的 {row, col}），找不到回傳 null。
+ * names：這個人的姓名與別名（normName 後）。日期只比對表頭的「日」（和匯入相同）。
+ */
+function locateCell(values, names, day) {
+  var header = values[SCHEDULE_HEADER_ROW - 1] || [];
+  var col = -1;
+  for (var c = SCHEDULE_FIRST_DAY_COL - 1; c < SCHEDULE_FIRST_DAY_COL - 1 + 32 && c < header.length; c++) {
+    if (!isDateValue(header[c])) break;
+    if (header[c].getDate() === day) { col = c; break; }
+  }
+  if (col < 0) return null;
+  for (var r = SCHEDULE_FIRST_ROW - 1; r < values.length; r++) {
+    var name = normName(values[r][0]);
+    if (!name || name.charAt(0) === OPENER_MARK || name.charAt(0) === '※') break;
+    if (names.indexOf(name) >= 0) return { row: r, col: col };
+  }
+  // 行政、清潔在註腳下方（V 列）：繼續往下找同名的列
+  for (var r2 = SCHEDULE_FIRST_ROW - 1; r2 < values.length; r2++) {
+    if (names.indexOf(normName(values[r2][0])) >= 0) return { row: r2, col: col };
+  }
+  return null;
+}

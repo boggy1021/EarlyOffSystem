@@ -96,7 +96,9 @@ var SETTING_DEFAULTS = [
   ['異動補登天數', 7, '換班、改班、請假最多可以補申請幾天前（0 = 只能申請今天以後）'],
   ['證明照片資料夾ID', '', '請假證明照片存放的 Drive 資料夾（留白 = 第一次上傳時自動建立，只有管理者看得到）'],
   ['班表檔案ID', '', 'Google Drive 上排班表 xlsx 的檔案 ID 或網址（匯入班表時會自動更新）'],
-  ['上次自動匯入', '', '每天清晨自動匯入班表的結果（系統寫入，不用改）']
+  ['上次自動匯入', '', '每天清晨自動匯入班表的結果（系統寫入，不用改）'],
+  ['最新班表資料夾ID', '', '「NNN年排班表（最新）.xlsx」存放的 Drive 資料夾（留白 = 自動在我的雲端硬碟建立「排班表（最新）」）'],
+  ['上次產生最新班表', '', '最新班表的產生結果（系統寫入，不用改）']
 ];
 
 function ss_() {
@@ -263,6 +265,7 @@ function settings_() {
     otBackDays: isNaN(parseInt(out['加班補登天數'], 10)) ? 7 : Math.max(0, parseInt(out['加班補登天數'], 10)),
     scBackDays: isNaN(parseInt(out['異動補登天數'], 10)) ? 7 : Math.max(0, parseInt(out['異動補登天數'], 10)),
     photoFolderId: String(out['證明照片資料夾ID'] || ''),
+    latestFolderId: String(out['最新班表資料夾ID'] || ''),
     scheduleFileId: String(out['班表檔案ID'] || ''),
     lastAutoImport: String(out['上次自動匯入'] || '')
   };

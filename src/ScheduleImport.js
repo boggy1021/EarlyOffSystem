@@ -218,6 +218,7 @@ function cronImportSchedule() {
         }
       });
       state[file.id] = key;
+      markLatestDirty_();   // 原始排班表改了，最新班表也要跟著重產
     } catch (e) {
       console.warn('自動匯入 ' + roc + ' 年失敗', e);    // 主管會收到推播，這裡只留紀錄
       alerts.push(roc + ' 年排班表自動匯入失敗：' + e.message);

@@ -235,3 +235,52 @@ test('加班表單與重疊檢查看的是異動後的班表', () => {
   assert.deepEqual([today.shift.start, today.shift.end], ['11:00', '17:00']);
   assert.match(call('uE3', 'otApply', { date: '2026-11-10', start: '16:50', end: '17:30', reason: '病人多' }).error, /重疊/);
 });
+
+// ── 最新班表 ───────────────────────────────────────────
+
+test('最新班表：換班改代號＋黃底、請假只加藍底註解、同一格依核准先後', () => {
+  const by = (ch) => ch.supervisorName + ' 核准';
+  const edits = G.latestCellEdits([
+    { type: '請假', empId: 'B', name: '乙', leaveType: '特休', leaveMode: '時段', date: '2026-11-10',
+      start: 13 * 60, end: 16 * 60 + 50, minutes: 230, decidedMs: 3, supervisorName: '庚' },
+    { type: '換班', name: '甲', otherName: '乙', decidedMs: 1, supervisorName: '庚',
+      edits: [{ empId: 'A', name: '甲', date: '2026-11-10', from: '7-5', to: '11-5' },
+              { empId: 'B', name: '乙', date: '2026-11-10', from: '11-5', to: '7-5' }] }
+  ], by);
+  const a = edits['2026-11-10|A'], b = edits['2026-11-10|B'];
+  assert.equal(a.code, '11-5');
+  assert.equal(a.bg, '#FFF2CC');
+  assert.equal(a.notes[0], '換班：7-5 → 11-5（甲 ⇄ 乙），庚 核准');
+  assert.equal(b.code, '7-5');                       // 換班的代號，請假不改代號
+  assert.equal(b.bg, '#FFF2CC');                     // 先換班（黃底）保留
+  assert.equal(b.notes[1], '特休 13:00–16:50（3 小時 50 分），庚 核准');
+  assert.equal(G.codeToCellText('▲ 7-5'), '▲\n7-5');
+  assert.equal(G.codeToCellText('消RO 11-6'), '消RO 11-6');
+});
+
+test('最新班表：在月表裡找人與日期的格子（別名、註腳下方的列）', () => {
+  const d = (day) => new Date(2015, 10, day);
+  const values = [
+    [115, '年', 11, '月'], [], [],
+    ['日 期', d(1), d(2), d(3)], ['星期姓名', 0, 1, 2],
+    ['王 小明', '7-5', 'off', '7-5'],
+    ['阿華', 'off', '7-5', 'off'],
+    ['▲需來開門', null],
+    ['靜', 'V', 'V', 'V']
+  ];
+  assert.deepEqual(plain(G.locateCell(values, ['王小明'], 2)), { row: 5, col: 2 });
+  assert.deepEqual(plain(G.locateCell(values, ['華', '阿華'], 3)), { row: 6, col: 3 });
+  assert.deepEqual(plain(G.locateCell(values, ['靜'], 1)), { row: 8, col: 1 });
+  assert.equal(G.locateCell(values, ['不存在'], 1), null);
+  assert.equal(G.locateCell(values, ['王小明'], 15), null);
+});
+
+test('主管核准後標記要重產最新班表；不准不標記', () => {
+  const { call, props } = setup();
+  const r1 = call('uE3', 'scApply', { type: '改班', date: '2026-11-11', toCode: '11-5' });
+  call('uS1', 'scDecide', { id: r1.data.change.id, approve: false });
+  assert.equal(props.LATEST_SCHEDULE_DIRTY, undefined);
+  const r2 = call('uE3', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '16:50' });
+  call('uS1', 'scDecide', { id: r2.data.change.id, approve: true });
+  assert.ok(props.LATEST_SCHEDULE_DIRTY);
+});

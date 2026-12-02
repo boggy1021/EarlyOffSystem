@@ -10,6 +10,7 @@ function onOpen() {
     .addItem('設定 LINE 金鑰…', 'menuSetSecrets')
     .addItem('安裝自動排程（逾時檢查、每日匯入班表）', 'installTriggers')
     .addItem('立即執行一次自動匯入', 'menuRunAutoImport')
+    .addItem('立即產生最新班表（含換班、改班、請假標示）', 'menuRebuildLatest')
     .addToUi();
 }
 
@@ -114,4 +115,5 @@ function cronExpire() {
   } finally {
     lock.releaseLock();
   }
+  rebuildLatestIfDirty_();   // 有核准的異動或排班表更新時，重產最新班表（鎖外執行，要 20 秒以上）
 }

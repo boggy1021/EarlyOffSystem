@@ -106,7 +106,8 @@ function createEnv(opts = {}) {
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (k) => (k === 'SPREADSHEET_ID' ? null : props[k] || null),
-        setProperty: (k, v) => { props[k] = v; }
+        setProperty: (k, v) => { props[k] = v; },
+        deleteProperty: (k) => { delete props[k]; }
       })
     },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
