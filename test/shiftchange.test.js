@@ -266,6 +266,17 @@ test('最新班表：請假寫在班別下一行，仍讀成原本的班；V、o
   const p = G.parseCode(t, '2026-11-10');
   assert.deepEqual([p.code, p.opener, p.unknown, p.note], ['7-5', true, false, '請假']);
   assert.equal(G.parseCode(G.leaveCellText('消RO 11-6', '請假 13:00–16:50', '2026-11-10'), '2026-11-10').code, '消RO 11-6');
+  // 排班表實際的寫法：消RO 分兩行。直接加一行會被讀成 11-6／無法辨識，要先整理成一行
+  for (const raw of ['消RO\n11-6', "消RO\n11-7'", '7-5\n婉筑', '▲\n7-3', "'10'-6'"]) {
+    const before = G.parseCode(raw, '2026-12-10');
+    const t2 = G.leaveCellText(raw, '請假', '2026-12-10');
+    assert.ok(t2 && t2.endsWith('\n請假'), raw);
+    const after = G.parseCode(t2, '2026-12-10');
+    assert.deepEqual([after.code, after.start, after.end, after.opener, after.unknown],
+                     [before.code, before.start, before.end, before.opener, false], raw);
+  }
+  assert.equal(G.leaveCellText('消RO\n11-6', '請假', '2026-12-10'), '消RO 11-6\n請假');
+  assert.equal(G.leaveCellText('7-5\n婉筑', '請假', '2026-12-10'), '7-5\n婉筑\n請假');
   assert.equal(G.leaveCellText('V', '請假', '2026-11-10'), null);
   assert.equal(G.leaveCellText('off', '請假', '2026-11-10'), null);
   assert.equal(G.leaveCellText('7-5', '', '2026-11-10'), null);

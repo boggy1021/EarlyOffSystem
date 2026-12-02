@@ -349,7 +349,13 @@ function leaveCellText(cellText, tag, date) {
   if (!tag) return null;
   var p = parseCode(cellText, date);
   if (p.off || p.unknown) return null;
-  return String(cellText).replace(/\s+$/, '') + '\n' + tag;
+  // 代號寫成一行再加請假：「消RO\n11-6」直接在後面加一行會變成「消RO」「11-6」「請假」三段，
+  // 拼不回「消RO 11-6」而被讀成 11-6（或「消RO\n11-7'」變成無法辨識），所以先整理成「消RO 11-6」。
+  var text = (p.opener ? OPENER_MARK + '\n' : '') + p.code + (p.note ? '\n' + p.note : '') + '\n' + tag;
+  // 寫完再解析一次，班別、時段、開門都要和原本一樣才用；不一樣就只加底色與註解
+  var q = parseCode(text, date);
+  if (q.unknown || q.code !== p.code || q.start !== p.start || q.end !== p.end || q.opener !== p.opener) return null;
+  return text;
 }
 
 /** 班表代號 → 排班表格子的寫法（「▲ 7-5」→「▲\n7-5」；off 照寫）。 */
