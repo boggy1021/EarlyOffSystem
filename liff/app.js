@@ -573,9 +573,10 @@
         var mine = cy.minutes[person.empId];
         var ranked = Object.keys(cy.minutes).map(function (k) { return cy.minutes[k]; }).sort(function (a, b) { return b - a; });
         var hrs = function (m) { return (Math.round(m / 6) / 10) + ' 小時'; };
+        // 一般同仁只拿得到自己的時數（伺服器不送別人的），也不顯示排名
         lines.push(h('div', { class: 'cycle' },
           row('四週時數', h('b', null, hrs(mine))),
-          h('div', { class: 'muted' },
+          !d.canAdjust ? h('div', { class: 'muted' }, '週期 ' + md(cy.start) + '–' + md(cy.end)) : h('div', { class: 'muted' },
             '週期 ' + md(cy.start) + '–' + md(cy.end) + '，' + d.role + ' ' + ranked.length + ' 人中第 ' +
             (ranked.indexOf(mine) + 1) + ' 多（最多 ' + hrs(ranked[0]) + '）')));
       }

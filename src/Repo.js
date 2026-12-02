@@ -99,7 +99,8 @@ var SETTING_DEFAULTS = [
   ['班表檔案ID', '', 'Google Drive 上排班表 xlsx 的檔案 ID 或網址（匯入班表時會自動更新）'],
   ['上次自動匯入', '', '每天清晨自動匯入班表的結果（系統寫入，不用改）'],
   ['最新班表資料夾ID', '', '「NNN年排班表_最新.xlsx」存放的 Drive 資料夾（留白 = 自動在我的雲端硬碟建立「最新排班表勿動」）'],
-  ['上次產生最新班表', '', '最新班表的產生結果（系統寫入，不用改）']
+  ['上次產生最新班表', '', '最新班表的產生結果（系統寫入，不用改）'],
+  ['快速讀取', '', '一次讀完所有表的狀態；寫著「失敗」代表系統變慢了，請在試算表選單執行「速度測試」（系統寫入，不用改）']
 ];
 
 function ss_() {
@@ -198,13 +199,39 @@ function prefetchTables_() {
     });
   } catch (e) {
     console.warn('一次讀完所有表失敗，改成一張一張讀：' + e.message);
+    notePrefetch_(false, e.message);
     return;
   }
+  notePrefetch_(true);
   var offset = tzOffsetMs_();
   (res.valueRanges || []).forEach(function (vr, i) {
     var t = TABLES[keys[i]];
     if (t) READ_CACHE_[t.name] = rowsFromValues_(t, serialToValues_(t, vr.values || [], offset));
   });
+}
+
+/**
+ * 快速讀取失敗時在「設定」表記一行（使用者 2026-12-02 要求），恢復時也記一行。
+ * 失敗期間每 6 小時最多記一次，避免每個請求都寫設定表。
+ */
+var PREFETCH_FAIL_KEY = 'PREFETCH_FAILED_AT';
+function notePrefetch_(ok, msg) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var last = +props.getProperty(PREFETCH_FAIL_KEY) || 0;
+    var now = fmt_(new Date(), 'yyyy-MM-dd HH:mm');
+    if (ok) {
+      if (!last) return;
+      setSetting_('快速讀取', now + '　已恢復正常');
+      props.deleteProperty(PREFETCH_FAIL_KEY);
+    } else if (Date.now() - last > 6 * 3600000) {
+      setSetting_('快速讀取', now + '　失敗，已改回一張一張讀（開啟會比較慢）：' + msg +
+                  '。請在試算表選單執行「速度測試」，有授權視窗就按允許。');
+      props.setProperty(PREFETCH_FAIL_KEY, String(Date.now()));
+    }
+  } catch (e) {
+    console.warn('記錄快速讀取狀態失敗：' + e.message);
+  }
 }
 
 /** 台北時間和 UTC 的差（毫秒）。 */

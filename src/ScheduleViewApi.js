@@ -122,7 +122,8 @@ function apiSchedView_(who, body) {
   days.forEach(function (d) { var c = cycleStartOf(d); if (starts.indexOf(c) < 0) starts.push(c); });
   out.cycles = starts.map(function (c) {
     var end = addDays(c, CYCLE_DAYS - 1), mins = cycleMinutes(rows, c), minutes = {};
-    Object.keys(shown).forEach(function (id) { minutes[id] = mins[id] || 0; });
+    // 時數只給有調整資格的人看全部；一般同仁只拿得到自己的（人事組 2026-12-02：避免大家互相比較時數）
+    Object.keys(shown).forEach(function (id) { if (mgr || id === me.empId) minutes[id] = mins[id] || 0; });
     // 週期裡還沒匯入班表的日子：時數只算到已排班的部分
     var missing = datesBetween(c, end).filter(function (d) { return months.indexOf(d.slice(0, 7)) < 0; });
     return { start: c, end: end, minutes: minutes, missingFrom: missing[0] || '', missingTo: missing[missing.length - 1] || '' };

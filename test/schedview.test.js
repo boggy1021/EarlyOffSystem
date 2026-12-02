@@ -254,6 +254,10 @@ test('班表頁回傳週期時數：含核准的異動、只列看得到的人',
   assert.equal(v.cycles[1].missingFrom, '2026-12-01');
   assert.equal(v.cycles[1].missingTo, '2026-12-26');
   assert.ok(!('A1' in v.cycles[0].minutes));        // 行政不在護理師的頁面
+  assert.deepEqual(Object.keys(v.cycles[0].minutes), ['E1']);   // 一般同仁只拿得到自己的時數
+  const m = call('uE3', 'schedView').data;                      // 人事組看得到全部
+  assert.deepEqual(Object.keys(m.cycles[0].minutes).sort(), ['E1', 'E2', 'E3', 'E4']);
+  assert.equal(m.cycles[0].minutes.E2, 960);    // 乙：11/10 11-5（6h）＋ 11/12 7-5（10h）
   assert.equal(call('uA1', 'schedView').data.cycles[0].minutes.A1, 1440);   // V 扣午休：8h × 3
   // 人事調整後時數跟著變
   call('uE3', 'schedAdjust', { empId: 'E1', date: '2026-11-12', toCode: '7-3', agreed: true });
@@ -286,4 +290,12 @@ test('一次讀完所有表（batchGet）和一張一張讀的結果完全相同
   ctx.clearReadCache_();
   ctx.prefetchTables_();
   assert.equal(plain(ctx.readAll_(ctx.TABLES.EMP)).length, 6);
+  const setting = () => plain(ctx.readAll_(ctx.TABLES.SETTINGS)).find((r) => r.key === '快速讀取').value;
+  assert.match(setting(), /失敗，已改回一張一張讀/);
+  // 恢復：表建回來後下一次成功就記「已恢復正常」
+  ctx.setupSheets();
+  ctx.clearReadCache_();
+  ctx.prefetchTables_();
+  ctx.clearReadCache_();
+  assert.match(setting(), /已恢復正常/);
 });
