@@ -13,7 +13,7 @@ LINE 提前下班申請系統（2026-11-14 起也處理加班申請；2026-12-02
 - 純邏輯（可在 Node 測試，不能呼叫 Apps Script 服務）：`ShiftConfig.js`、`Shift.js`、`Rules.js`（提前下班）、`Overtime.js`（加班）、`ShiftChange.js`（換班、改班、請假）。
 - `Shift.js` / `ShiftConfig.js` 移植自 `../OvertimeSalary/loaders.py`、`config.py`。**加班費專案改班別或班別修訂時，這裡要同步改**，然後跑 `npm run parity`。
 - `Api.js`：所有 API 動作（班表異動的動作在 `ShiftChangeApi.js`，`API_ACTIONS` 用包一層函式的方式引用，因為它比 `Api.js` 晚載入）；每個動作都先驗證 LIFF ID token，再在 script lock 內執行。
-- `Repo.js`：試算表讀寫；日期、時間以「yyyy-MM-dd」「HH:mm」文字存放。
+- `Repo.js`：試算表讀寫；日期、時間以「yyyy-MM-dd」「HH:mm」文字存放。每個 API 請求取得鎖後先 `prefetchTables_()` 用 Sheets API batchGet 一次讀完所有表（每讀一張表約 0.25 秒、和列數無關，2026-12-02），之後 `readAll_` 都讀快取；寫入會清掉該表快取。新增工作表時加進 `TABLES` 就會一起讀。試算表選單「速度測試」可量各段時間。
 
 ## 規則重點（實作決策）
 - 可同意的人 = **按下同意那一刻正在上班**的同仁（不限班別，2026-11-09 使用者決定，取代原規格的「同一班」）。用實際排定時段（▲ 已提早），上班時間含、下班時間不含。原因：10'-7'、11-5、消RO 等單人班別在「同一班」規則下永遠無人可同意（11 月約 12% 的上班人次）。
