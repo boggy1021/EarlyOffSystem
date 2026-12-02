@@ -161,11 +161,15 @@ def main():
             for addr in ('B2:AD3', 'AE3:AF3'):                    # 來源月份備註的框線
                 for b in (7, 8, 9, 10, 11, 12):                   # 左、上、下、右、內直、內橫
                     ws.Range(addr).Borders(b).LineStyle = XL_NONE
+            top = ws.Range('A4:AH4').Borders(8)                   # 表格上緣（和第 3 列的底線是同一條）要補回中粗線
+            top.LineStyle, top.Weight = 1, -4138
             ws.Range('A%d:AH%d' % (last + 2, last + 5)).ClearContents()   # 表格下方的字
 
             area = ws.Range(area_addr)
             area.ClearContents()
             area.NumberFormat = '@'
+            area.Font.Size = 14                                   # 來源月份有幾格是 12 號字
+            area.ShrinkToFit = False
             area.WrapText = True
             area.Interior.Pattern = XL_NONE
             area.FormatConditions.Delete()
