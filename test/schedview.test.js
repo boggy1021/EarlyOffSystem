@@ -260,3 +260,30 @@ test('班表頁回傳週期時數：含核准的異動、只列看得到的人',
   v = call('uE1', 'schedView').data;
   assert.equal(v.cycles[0].minutes.E1, 1200 + 480);
 });
+
+test('一次讀完所有表（batchGet）和一張一張讀的結果完全相同', () => {
+  const { ctx, call, stats } = setup();
+  // 各種資料都放一些：提前下班申請、同意、加班、請假（含時段）、換班、人事調整、設定
+  call('uE1', 'apply');
+  call('uE2', 'otApply', { date: '2026-11-10', start: '17:00', end: '18:00', reason: '病人多' });
+  const lv = call('uE3', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '16:50' });
+  call('uS1', 'scDecide', { id: lv.data.change.id, approve: true });
+  call('uE3', 'schedAdjust', { empId: 'E2', date: '2026-11-11', toCode: '7-5', agreed: true });
+  const before = stats.batchGets;
+  call('uE1', 'me');
+  assert.equal(stats.batchGets, before + 1);   // 每個請求只呼叫一次
+  for (const k of Object.keys(ctx.TABLES)) {
+    const t = ctx.TABLES[k];
+    ctx.clearReadCache_();
+    const one = plain(ctx.readAllFromSheet_(t));
+    ctx.clearReadCache_();
+    ctx.prefetchTables_();
+    const all = plain(ctx.readAll_(t));
+    assert.deepEqual(all, one, t.name);
+  }
+  // 表還沒建立：batchGet 失敗就改回一張一張讀，不會出錯
+  ctx.ss_().deleteSheet(ctx.ss_().getSheetByName('通報紀錄'));
+  ctx.clearReadCache_();
+  ctx.prefetchTables_();
+  assert.equal(plain(ctx.readAll_(ctx.TABLES.EMP)).length, 6);
+});

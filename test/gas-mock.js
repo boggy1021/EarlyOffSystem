@@ -80,6 +80,7 @@ function createEnv(opts = {}) {
   const pushes = [];
   const clock = { now: opts.now || Date.UTC(2026, 10, 10, 7, 0) };   // 2026-11-10 15:00 台北
   const drive = { folders: [], files: {}, n: 0 };
+  const stats = { batchGets: 0 };
   const folderObj = (id) => ({
     getId: () => id,
     createFile: (blob) => {
@@ -120,6 +121,31 @@ function createEnv(opts = {}) {
       base64Decode: (s) => [...Buffer.from(s, 'base64')],
       newBlob: (bytes, type, name) => ({ bytes, type, name, getBytes: () => bytes, getContentType: () => type }),
       DigestAlgorithm: { SHA_256: 'sha256' }
+    },
+    // Sheets API batchGet（UNFORMATTED_VALUE + SERIAL_NUMBER）：日期時間變成序號（台北時間的天數），
+    // 每列尾端的空白省略。opts.noSheetsApi = true 時不提供（測一張一張讀的舊路徑）。
+    Sheets: opts.noSheetsApi ? undefined : {
+      Spreadsheets: {
+        Values: {
+          batchGet: (id, o) => {
+            stats.batchGets++;
+            return {
+              valueRanges: o.ranges.map((rg) => {
+                const sh = ss.getSheetByName(rg.replace(/^'|'$/g, ''));
+                if (!sh) throw new Error('Unable to parse range: ' + rg);
+                const values = sh.data.map((row) => {
+                  const out = row.map((v) => Object.prototype.toString.call(v) === '[object Date]'
+                    ? (v.getTime() + 8 * 3600000) / 86400000 + 25569 : v);
+                  while (out.length && (out[out.length - 1] === '' || out[out.length - 1] === undefined)) out.pop();
+                  return out;
+                });
+                while (values.length && !values[values.length - 1].length) values.pop();
+                return { range: rg, values };
+              })
+            };
+          }
+        }
+      }
     },
     // 記憶體版 Drive：只有請假證明照片會用到
     DriveApp: {
@@ -164,7 +190,7 @@ function createEnv(opts = {}) {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
-  return { ctx, ss, pushes, clock, props, drive };
+  return { ctx, ss, pushes, clock, props, drive, stats };
 }
 
 module.exports = { createEnv, fmtTaipei };

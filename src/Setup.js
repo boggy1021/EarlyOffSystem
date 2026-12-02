@@ -30,6 +30,9 @@ function menuSpeedTest() {
     time(t.name, function () { n = readAllFromSheet_(t).length; return n; });
     lines[lines.length - 1] += '（' + n + ' 列）';
   });
+  clearReadCache_();
+  time('一次讀完所有表（新做法）', function () { prefetchTables_(); });
+  lines[lines.length - 1] += Object.keys(READ_CACHE_).length === Object.keys(TABLES).length ? '' : '（失敗，改回一張一張讀）';
   lines.push('');
   emp = employees_().filter(function (e) {
     return e.bindStatus === BIND.OK && e.userId && e.role === ROLE.NURSE;
@@ -38,11 +41,11 @@ function menuSpeedTest() {
     var who = { userId: emp.userId };
     time('取得鎖', function () { var l = LockService.getScriptLock(); l.tryLock(20000); l.releaseLock(); });
     clearReadCache_();
-    time('我的班表與申請（含逾時檢查）', function () { expireDue_(); return apiMe_(who); });
+    time('我的班表與申請（含逾時檢查）', function () { prefetchTables_(); expireDue_(); return apiMe_(who); });
     clearReadCache_();
-    time('班表頁（當月）', function () { return apiSchedView_(who, {}); });
+    time('班表頁（當月）', function () { prefetchTables_(); return apiSchedView_(who, {}); });
     clearReadCache_();
-    time('換班／改班表單', function () { return apiScForm_(who); });
+    time('換班／改班表單', function () { prefetchTables_(); return apiScForm_(who); });
   }
   SpreadsheetApp.getUi().alert('速度測試', lines.join('\n') +
     '\n\n另外每次從 LINE 打開，Google 啟動程式本身約 1–2 秒（量不到，不在上面）。', SpreadsheetApp.getUi().ButtonSet.OK);

@@ -181,10 +181,73 @@ function readAll_(t) {
   return copyRows_(out);
 }
 
+/**
+ * 一次讀完所有表，放進 READ_CACHE_（2026-12-02）。速度測試：每讀一張表約 0.25 秒、和列數幾乎無關，
+ * 「我的班表與申請」要讀 8 張表 ≈ 2 秒；改用 Sheets API batchGet 一次讀完。
+ * 讀不到（例如還沒初始化、Sheets 服務沒開）就照舊一張一張讀。
+ */
+function prefetchTables_() {
+  if (typeof Sheets === 'undefined') return;
+  var keys = Object.keys(TABLES);
+  var res;
+  try {
+    res = Sheets.Spreadsheets.Values.batchGet(ss_().getId(), {
+      ranges: keys.map(function (k) { return "'" + TABLES[k].name + "'"; }),
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'SERIAL_NUMBER'
+    });
+  } catch (e) {
+    console.warn('一次讀完所有表失敗，改成一張一張讀：' + e.message);
+    return;
+  }
+  var offset = tzOffsetMs_();
+  (res.valueRanges || []).forEach(function (vr, i) {
+    var t = TABLES[keys[i]];
+    if (t) READ_CACHE_[t.name] = rowsFromValues_(t, serialToValues_(t, vr.values || [], offset));
+  });
+}
+
+/** 台北時間和 UTC 的差（毫秒）。 */
+function tzOffsetMs_() {
+  var d = new Date(), s = fmt_(d, 'yyyy-MM-dd HH:mm:ss').split(/\D/).map(Number);
+  return Math.round((Date.UTC(s[0], s[1] - 1, s[2], s[3], s[4], s[5]) - d.getTime()) / 60000) * 60000;
+}
+
+/**
+ * batchGet 的值 → 和 getValues 相同的樣子：每列補到表頭寬度；日期時間是「序號」（1899-12-30 起的天數，
+ * 試算表時區），依欄位型別換回：ts → Date、date → 'yyyy-MM-dd'、time → 'HH:mm'、code → 「7-5」。
+ */
+function serialToValues_(t, raw, offset) {
+  var header = raw[0] || [];
+  var idx = colIndex_(t, header), typeAt = {};
+  t.cols.forEach(function (c) { if (idx[c[0]] !== undefined) typeAt[idx[c[0]]] = c[2]; });
+  var day = function (v) { return new Date((Math.floor(v) - 25569) * 86400000); };   // UTC 欄位就是當地日期
+  return raw.map(function (row, r) {
+    var out = [];
+    for (var i = 0; i < header.length; i++) {
+      var v = row[i] === undefined || row[i] === null ? '' : row[i];
+      var type = typeAt[i];
+      if (r > 0 && typeof v === 'number' && type) {
+        if (type === 'ts') v = new Date(Math.round((v - 25569) * 86400000) - offset);
+        else if (type === 'date') { var d = day(v); v = d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()); }
+        else if (type === 'time') { var m = Math.round((v - Math.floor(v)) * 1440); v = pad2(Math.floor(m / 60) % 24) + ':' + pad2(m % 60); }
+        else if (type === 'code') { var c = day(v); v = (c.getUTCMonth() + 1) + '-' + c.getUTCDate(); }
+      }
+      out.push(v);
+    }
+    return out;
+  });
+}
+
 function readAllFromSheet_(t) {
   var sh = sheet_(t);
   var rng = sh.getDataRange();
-  var vals = rng.getValues();
+  return rowsFromValues_(t, rng.getValues(), function () { return rng.getDisplayValues(); });
+}
+
+/** 表格值（第一列是表頭）→ [{_row, 欄位...}]。getDisp：需要顯示文字時才呼叫。 */
+function rowsFromValues_(t, vals, getDisp) {
+  if (!vals.length) return [];
   var idx = colIndex_(t, vals[0]);
   // 顯示文字只有日期、時間欄被試算表轉成日期（不是純文字）時才需要；多讀一次很花時間（2026-12-02）
   var needDisp = false;
@@ -195,7 +258,7 @@ function readAllFromSheet_(t) {
       if (typeof vals[r][i] !== 'string') { if (vals[r][i] !== null && vals[r][i] !== undefined) { needDisp = true; break; } }
     }
   });
-  var disp = needDisp ? rng.getDisplayValues() : vals;
+  var disp = needDisp && getDisp ? getDisp() : vals;
   var out = [];
   for (var r = 1; r < vals.length; r++) {
     var o = { _row: r + 1 }, empty = true;

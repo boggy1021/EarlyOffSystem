@@ -44,6 +44,7 @@ function handleApi_(body) {
     if (!fn) throw apiError_('BAD_REQUEST', '未知的動作：' + body.action);
     var who = verifyIdToken_(body.idToken);
     var data = withLock_(function () {
+      prefetchTables_();   // 一次讀完所有表（取得鎖之後才讀，資料才是最新的）
       if (EXPIRY_ACTIONS_.indexOf(body.action) >= 0) expireDue_();
       return fn(who, body);
     });
