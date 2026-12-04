@@ -123,9 +123,11 @@ section { display: grid; gap: 22px; }
 .bubble { background: var(--paper); color: var(--ink); border-radius: 14px 14px 14px 4px; padding: 8px 11px; max-width: 92%; }
 .bubble.me { justify-self: end; background: #a8e6b8; color: #10301c; border-radius: 14px 14px 4px 14px; }
 .who { font-size: 11px; color: var(--soft); margin-bottom: -6px; }
-.menu { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); font-family: var(--font-display); font-size: 12px; text-align: center; }
-.menu div { padding: 14px 4px; background: var(--paper); color: var(--ink); border-top: 1px solid var(--line); }
-.menu div:first-child { background: var(--green); color: #fff; }
+.menu { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); font-family: var(--font-display); font-size: 12px; line-height: 1.3; text-align: center; }
+.menu div { padding: 10px 3px; background: var(--paper); color: var(--ink); border-top: 1px solid var(--line); display: grid; place-items: center; min-height: 44px; }
+.menu div + div { border-left: 1px solid var(--line); }
+.menu div:nth-child(4) { border-left: 0; }
+.menu .mine { background: var(--green-wash); color: var(--green-deep); }
 .menu .hit { outline: 3px solid var(--peach); outline-offset: -3px; border-radius: 6px; }
 .card { background: var(--paper); color: var(--ink); border-radius: 14px; overflow: hidden; width: 88%; }
 .card .in { padding: 10px 12px; display: grid; gap: 2px; }
@@ -165,6 +167,27 @@ section { display: grid; gap: 22px; }
 .card .one span { display: block; text-align: center; border-radius: 8px; padding: 5px 0; font-weight: 700; font-size: 12px; background: var(--green); color: #fff; outline: 3px solid var(--peach); outline-offset: 1px; }
 .step .txt ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .num.sky { background: var(--sky); }
+.num.peach { background: var(--peach); }
+
+/* 表單裡的兩段式按鈕、勾選框、小班表 */
+.liff .segs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.liff .segs span { border: 1.5px solid var(--line); border-radius: 8px; text-align: center; padding: 4px 2px; background: var(--paper); }
+.liff .segs .on { background: var(--green-wash); border-color: var(--green); color: var(--green-deep); font-weight: 700; }
+.liff .ckline { display: flex; gap: 6px; align-items: center; }
+.liff .ckline i { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid var(--green); background: var(--green); flex: none; }
+.liff .pv { background: var(--sky-wash); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+.liff .kv { display: flex; justify-content: space-between; gap: 8px; }
+.liff .kv.today { font-weight: 700; color: var(--green-deep); }
+.chip { display: inline-block; background: var(--sky-wash); color: var(--sky); border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.badge { display: inline-block; background: var(--peach-wash); border-radius: 6px; padding: 0 6px; font-size: 11px; }
+.mini { width: 100%; border-collapse: collapse; font-size: 11px; text-align: center; background: var(--paper); border-radius: 8px; overflow: hidden; }
+.mini th, .mini td { border: 1px solid var(--line); padding: 3px 1px; font-weight: 400; }
+.mini th:first-child { text-align: left; padding-left: 4px; white-space: nowrap; }
+.mini .ed { background: #fff3c4; color: #10131a; }
+.mini .lv { background: var(--sky-wash); }
+.mini .of { color: var(--soft); }
+.mini .sel { outline: 2px solid var(--peach); outline-offset: -2px; }
+.mini tr.me th { color: var(--green-deep); font-weight: 700; }
 
 /* ── 兩個按鈕 ── */
 .duo { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -231,8 +254,8 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
   <header class="hero">
     <div style="display:grid;gap:16px">
       <span class="tag">全體同仁・LINE 小幫手</span>
-      <h1>提前下班、加班<br>都用 LINE 申請</h1>
-      <p class="lead">想<b>提前下班</b>：送出後分享到群組，<b>2 位會留守、同職稱的同事</b>按「同意」就核准。<br>有<b>加班</b>：填好時間和原因送出，由<b>主管或加班審核人</b>核准。<br>結果都由官方帳號通知你，不用找人簽名。</p>
+      <h1>提前下班、加班、換班請假<br>都用 LINE 申請</h1>
+      <p class="lead">想<b>提前下班</b>：送出後分享到群組，<b>2 位會留守、同職稱的同事</b>按「同意」就核准。<br>有<b>加班</b>：填開始時間和原因送出，由<b>主管或加班審核人</b>核准，加班費照打卡按分鐘算。<br>要<b>換班、改班、請假</b>：填好送出，由<b>主管</b>核准，班表自動更新。<br>結果都由官方帳號通知你，不用找人簽名；自己的班表也隨時查得到。</p>
     </div>
     <div class="phone" aria-hidden="true">
       <div class="screen">
@@ -241,7 +264,7 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
           <div class="bubble">✅ 您的提前下班申請已核准（16:05），可以下班了。<br><span class="soft" style="font-size:11px">正式下班時間仍以打卡為準。</span></div>
           <div class="bubble me">謝謝大家 🙏</div>
         </div>
-        <div class="menu"><div>我想提前下班</div><div>申請加班</div><div>我的申請</div></div>
+        <div class="menu"><div>我想提前下班</div><div>申請加班</div><div class="mine">我的班表與申請</div><div>換班</div><div>改班</div><div>請假</div></div>
       </div>
     </div>
   </header>
@@ -249,7 +272,7 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
   <div class="facts">
     <div class="fact"><div class="big">2<small>人</small></div><p><b>提前下班：2 位同事同意</b>正在上班、同職稱、而且會留到你表定下班的同事</p></div>
     <div class="fact"><div class="big">30<small>分鐘</small></div><p><b>提前下班：30 分鐘內有效</b>沒湊滿 2 人就自動失效，晚點可以再申請</p></div>
-    <div class="fact"><div class="big" style="font-size:24px">打卡<small>為準</small></div><p><b>以打卡為準</b>系統只留核准紀錄；提前下班不扣薪，加班費以打卡核算</p></div>
+    <div class="fact"><div class="big" style="font-size:24px">打卡<small>為準</small></div><p><b>以打卡為準</b>系統只留核准紀錄；提前下班不扣薪，加班費以打卡按分鐘核算</p></div>
   </div>
 
   <section>
@@ -262,13 +285,13 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
         <div class="txt">
           <div class="num">1</div>
           <h3>加入員工官方帳號</h3>
-          <p>點管理者給的連結或掃 QR Code 加好友。聊天室下方會出現三個大按鈕，<b>點任何一個都可以</b>，第一次會先帶你到綁定畫面。</p>
+          <p>點管理者給的連結或掃 QR Code 加好友。聊天室下方會出現六個大按鈕，<b>點任何一個都可以</b>，第一次會先帶你到綁定畫面。</p>
         </div>
         <div class="phone" aria-hidden="true">
           <div class="screen" style="min-height:220px">
             <div class="bar">員工官方帳號</div>
             <div class="chat"><div class="bubble">歡迎使用提前下班／加班申請。第一次使用請點下方選單任一項，依畫面選擇您的名字完成綁定…</div></div>
-            <div class="menu"><div class="hit">我想提前下班</div><div class="hit">申請加班</div><div class="hit">我的申請</div></div>
+            <div class="menu"><div class="hit">我想提前下班</div><div class="hit">申請加班</div><div class="hit mine">我的班表與申請</div><div class="hit">換班</div><div class="hit">改班</div><div class="hit">請假</div></div>
           </div>
         </div>
       </div>
@@ -333,7 +356,7 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
           <div class="num">2</div>
           <h3>選「淨新洗腎室」群組分享</h3>
           <p>LINE 會跳出選聊天室的畫面，切到<b>「群組」</b>分頁（或用上方搜尋），勾選<b>「淨新洗腎室」</b>再按傳送。群組裡就會出現一張由你發出的申請卡片。</p>
-          <p class="note">一定要選到群組，同事才看得到。不小心關掉、沒選到群組？到「我的申請」按「重新分享到群組」就好。</p>
+          <p class="note">一定要選到群組，同事才看得到。不小心關掉、沒選到群組？到「我的班表與申請」按「重新分享到群組」就好。</p>
         </div>
         <div class="phone" aria-hidden="true">
           <div class="screen" style="min-height:220px">
@@ -352,7 +375,7 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
         <div class="txt">
           <div class="num">3</div>
           <h3>等同事按同意，收到通知就能走</h3>
-          <p>滿 2 位同意時，官方帳號會傳<b>「✅ 已核准，可以下班了」</b>給你。想看進度、或決定不走了，點<b>「我的申請」</b>可以查看或取消。</p>
+          <p>滿 2 位同意時，官方帳號會傳<b>「✅ 已核准，可以下班了」</b>給你。想看進度、或決定不走了，點<b>「我的班表與申請」</b>可以查看或取消。</p>
         </div>
         <div class="phone" aria-hidden="true">
           <div class="screen" style="min-height:250px">
@@ -460,8 +483,12 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
       <div class="step">
         <div class="txt">
           <div class="num">1</div>
-          <h3>點「申請加班」，填日期、時間和原因</h3>
-          <p>畫面會帶出當天的班別，並預先填好建議的加班時間，自己再調整。原因簡單寫一句就好。</p>
+          <h3>點「申請加班」，填開始時間和原因</h3>
+          <p>畫面會帶出當天的班別，加班開始預先填好表定下班時間。「加班到幾點」有兩種選法：</p>
+          <ul>
+            <li><b>到打卡下班</b>（預設）：不用填結束時間，主管核准後，加班費照你<b>實際打卡下班</b>的時間按分鐘算。</li>
+            <li><b>自己填時間</b>：自己填結束時間，可以填到分鐘。午休加班、提早來的時段要選這個。</li>
+          </ul>
           <ul>
             <li>加班時段<b>不能和上班時間重疊</b>，也不能跨過半夜 12 點。</li>
             <li>行政、清潔同仁的<b>午休</b>如果有工作，也可以申請。</li>
@@ -473,9 +500,12 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
             <div class="liff">
               <div class="t">申請加班</div>
               <div class="box">
-                <span class="soft">日期</span><div class="sel"><span>11/16（一） 今天</span><span>▾</span></div>
+                <span class="soft">日期</span><div class="sel"><span>12/4（五） 今天</span><span>▾</span></div>
                 <span class="soft" style="font-size:11px">當天班別 06:50–16:50；加班時段不能和上班時間重疊。</span>
-                <div class="two"><div><span class="soft">加班開始</span><div class="in">16:50</div></div><div><span class="soft">加班結束</span><div class="in">17:40</div></div></div>
+                <span class="soft">加班開始</span><div class="in">16:50</div>
+                <span class="soft">加班到幾點</span>
+                <div class="segs"><span class="on">到打卡下班</span><span>自己填時間</span></div>
+                <span class="soft" style="font-size:11px">不用填，核准後以實際打卡下班的時間計算（按分鐘）。</span>
                 <span class="soft">原因</span><div class="in">病人延遲下機</div>
               </div>
               <div class="go">送出加班申請</div>
@@ -488,13 +518,180 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
           <div class="num">2</div>
           <h3>送出後等審核，不用分享到群組</h3>
           <p>系統會自動通知<b>主管和加班審核人（護理長、組長）</b>，最先決定的人為準。核准或不核准，官方帳號都會通知你；審核人有寫意見的話也會一起附上。</p>
-          <p class="note">還沒決定前想取消？到<b>「我的申請」</b>的「加班」區按「取消加班申請」。已經決定的就不能取消，請直接找主管。</p>
+          <p class="note">還沒決定前想取消？到<b>「我的班表與申請」</b>的「加班」區按「取消加班申請」。已經決定的就不能取消，請直接找主管。</p>
         </div>
         <div class="phone" aria-hidden="true">
           <div class="screen" style="min-height:220px">
             <div class="bar">員工官方帳號</div>
             <div class="chat">
-              <div class="bubble">✅ 陳主管 已核准您的加班申請（11/16 16:50–17:40）。<br>審核意見：辛苦了，記得打卡。<br><span class="soft" style="font-size:11px">加班費仍以打卡紀錄核算。</span></div>
+              <div class="bubble">✅ 陳主管 已核准您的加班申請（12/04 16:50–打卡下班）。<br>審核意見：辛苦了，記得打卡。<br><span class="soft" style="font-size:11px">加班費仍以打卡紀錄核算。</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <span class="tag">由主管核准</span>
+      <h2>換班、改班、請假</h2>
+      <p class="soft">選單下排的三個按鈕。送出後由<b>主管</b>核准（護理長、組長只審加班，不審這三種）；核准後系統班表自動更新，主管決定前都可以取消。</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="txt">
+          <div class="num">1</div>
+          <h3>換班：和同事互換一天的班</h3>
+          <p>選<b>我的日期</b>、<b>和誰換</b>、<b>對方的日期</b>。同一天互換，或你的 12/10 換對方的 12/12 都可以。畫面下方會先列出「換班後」兩人各變成什麼班。</p>
+          <ul>
+            <li>只能和<b>同職稱</b>的同事換：護理師和護理師、行政和行政。</li>
+            <li>對方<b>不用在系統按同意</b>，但請先問好，再勾「已取得對方同意」，主管審核時看得到。</li>
+            <li>核准後，你和對方都會收到通知。</li>
+          </ul>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:300px">
+            <div class="liff">
+              <div class="t">換班申請</div>
+              <div class="box">
+                <span class="soft">我的日期</span><div class="sel"><span>12/10（四）</span><span>▾</span></div>
+                <span class="soft" style="font-size:11px">我當天的班：7-5</span>
+                <span class="soft">和誰換</span><div class="sel"><span>李小華</span><span>▾</span></div>
+                <span class="soft">對方的日期</span><div class="sel"><span>12/10（四）</span><span>▾</span></div>
+                <div class="pv"><b>換班後</b><div class="kv"><span>12/10 王小美</span><span>7-5 → E</span></div><div class="kv"><span>12/10 李小華</span><span>E → 7-5</span></div></div>
+                <div class="ckline"><i></i>已取得對方同意</div>
+              </div>
+              <div class="go">送出換班申請</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="txt">
+          <div class="num">2</div>
+          <h3>改班：只改自己某一天的班</h3>
+          <p>不和別人交換，只把自己某一天改成另一個班。選日期，再從<b>改成</b>的選單挑班別代號（選單裡是排班表現有的班別，最早的班另有開門班「▲ 7-5」等）。</p>
+          <p class="note">要休假不是用改班，請用「請假」。</p>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:240px">
+            <div class="liff">
+              <div class="t">改班申請</div>
+              <div class="box">
+                <span class="soft">日期</span><div class="sel"><span>12/15（二）</span><span>▾</span></div>
+                <span class="soft" style="font-size:11px">原本的班：7-5</span>
+                <span class="soft">改成</span><div class="sel"><span>11-5</span><span>▾</span></div>
+                <div class="pv"><b>改班後</b><div>12/15 王小美：7-5 → 11-5</div></div>
+                <span class="soft">原因（選填）</span><div class="in">早上要帶小孩看診</div>
+              </div>
+              <div class="go">送出改班申請</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="txt">
+          <div class="num">3</div>
+          <h3>請假：幾點到幾點，或整天</h3>
+          <p>先選<b>假別</b>，再選怎麼請：</p>
+          <ul>
+            <li><b>幾點到幾點</b>：請一天裡的一段時間，要在當天上班時間內。</li>
+            <li><b>整天（可多天）</b>：選第一天和最後一天，一張單請好幾天；中間的休假日不算，畫面會列出共幾個上班日。還沒排班的月份也可以先請。</li>
+          </ul>
+          <p>可以請今天以後的假，也可以補請 7 天內的假。有找好代班就勾「已找好代班」。<b>證明照片</b>（例如診斷證明）可以不附，之後到「我的班表與申請」補傳；只有主管看得到。</p>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:300px">
+            <div class="liff">
+              <div class="t">請假申請</div>
+              <div class="box">
+                <span class="soft">假別</span><div class="sel"><span>特休</span><span>▾</span></div>
+                <span class="soft">怎麼請</span>
+                <div class="segs"><span>幾點到幾點</span><span class="on">整天（可多天）</span></div>
+                <span class="soft">日期（整天請時是第一天）</span><div class="sel"><span>12/21（一）</span><span>▾</span></div>
+                <span class="soft">最後一天</span><div class="sel"><span>12/23（三）</span><span>▾</span></div>
+                <div class="pv"><b>依排班算，共 2 個上班日</b><div class="kv"><span>12/21</span><span>7-5 整天</span></div><div class="kv"><span>12/22</span><span>休假日，不算</span></div><div class="kv"><span>12/23</span><span>E 整天</span></div></div>
+                <div class="ckline"><i></i>已找好代班</div>
+              </div>
+              <div class="go">送出請假申請</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="txt">
+          <div class="num">4</div>
+          <h3>等主管核准，結果會通知你</h3>
+          <p>送出後系統會通知主管。核准後班表自動更新，系統的班表頁和給大家看的「最新班表」檔案都會跟著改（換班、改班黃底，請假淡藍底）。</p>
+          <p class="note">還沒決定前想取消？到「我的班表與申請」的「換班・改班・請假」區按「取消…申請」。已經核准的要改回來，請找主管。</p>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:200px">
+            <div class="bar">員工官方帳號</div>
+            <div class="chat">
+              <div class="bubble">✅ 陳主管 已核准您的換班申請：<br>12/10 王小美 7-5 → E；12/10 李小華 E → 7-5</div>
+              <div class="who">李小華收到</div>
+              <div class="bubble">📅 王小美 和您的換班已由 陳主管 核准：<br>12/10 王小美 7-5 → E；12/10 李小華 E → 7-5<br>請依新的班別上班。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <span class="tag">隨時查看</span>
+      <h2>我的班表與申請</h2>
+      <p class="soft">選單上排第三格（淡綠色）。最上面是這一週的班，下面是自己的提前下班、加班、換班改班請假紀錄。</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="txt">
+          <div class="num">1</div>
+          <h3>本週班表：今天起 7 天</h3>
+          <p>每天的班別和上下班時間一目了然，有請假會標出來。點這張卡片或「看整個月的班表」，就會打開整個月的班表。</p>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:250px">
+            <div class="liff">
+              <div class="t">我的班表與申請</div>
+              <div class="box">
+                <b>本週班表</b>
+                <div class="kv today"><span>12/4（五） 今天</span><span>7-5 06:50–16:50</span></div>
+                <div class="kv"><span>12/5（六）</span><span>E 14:30–22:30</span></div>
+                <div class="kv"><span>12/6（日）</span><span class="soft">休</span></div>
+                <div class="kv"><span>12/7（一）</span><span>7-3 06:50–14:50</span></div>
+                <div class="sel" style="justify-content:center">看整個月的班表 ›</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="txt">
+          <div class="num">2</div>
+          <h3>整個月的班表：點格子看詳細</h3>
+          <p>可以翻上個月、下個月。看得到<b>同職稱</b>同事的班，自己那一列會標出來。<b>黃底</b>是換班、改班或人事調整過的格子，<b>淡藍底</b>是請假。</p>
+          <ul>
+            <li>點一格可以看那天的詳細，例如換班的經過。</li>
+            <li>請假只會顯示「請假」，<b>假別只有本人看得到</b>。</li>
+            <li>點自己的格子會看到自己這個四週週期的排定時數；別人的時數看不到。</li>
+          </ul>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:240px">
+            <div class="liff">
+              <div class="t">班表</div>
+              <div class="kv" style="font-size:12px"><span class="soft">‹ 上個月</span><b>2026 年 12 月</b><span class="soft">下個月 ›</span></div>
+              <table class="mini">
+                <tr><th></th><th>10<br>四</th><th>11<br>五</th><th>12<br>六</th><th>13<br>日</th></tr>
+                <tr class="me"><th>王小美</th><td class="ed sel">E</td><td>7-5</td><td class="lv">假</td><td class="of">off</td></tr>
+                <tr><th>李小華</th><td class="ed">7-5</td><td>11-5</td><td>7-3</td><td class="of">off</td></tr>
+                <tr><th>張美玲</th><td>▲7-5</td><td class="of">off</td><td>E</td><td>7-5</td></tr>
+              </table>
+              <span class="soft" style="font-size:11px">黃底：換班・改班・人事調整　藍底：請假</span>
             </div>
           </div>
         </div>
@@ -506,14 +703,39 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
     <div class="sec-head">
       <span class="tag">主管・加班審核人</span>
       <h2>給審核的人：怎麼核准</h2>
-      <p class="soft">加班審核人是主管，以及護理長、人力組組長、器材組組長。一般同仁可以跳過這一節。</p>
+      <p class="soft">加班審核人是主管，以及護理長、人力組組長、器材組組長；<b>換班、改班、請假只有主管能核准</b>。一般同仁可以跳過這一節。</p>
+    </div>
+    <div class="step">
+      <div class="txt">
+        <div class="num sky">★</div>
+        <h3>「待我審核」：所有等你決定的申請都在這裡</h3>
+        <p>打開<b>「我的班表與申請」</b>，最上方就是「待我審核」，列出等你決定的申請（自己的不會列）。點一筆就進到審核頁，決定完按「回到待我審核」繼續下一筆。</p>
+        <ul>
+          <li>主管看得到：今天的提前下班、加班、換班、改班、請假。</li>
+          <li>護理長、組長看得到：加班。</li>
+        </ul>
+        <p class="note">LINE 每月的免費通知則數有限，用完時官方帳號就傳不出卡片。<b>沒收到通知也可以從這裡審核</b>，所以養成習慣時常看一下。</p>
+      </div>
+      <div class="phone" aria-hidden="true">
+        <div class="screen" style="min-height:240px">
+          <div class="liff">
+            <div class="t">我的班表與申請</div>
+            <div class="box">
+              <b>待我審核 <span class="badge">3</span></b>
+              <div class="sel" style="display:block"><span class="chip">加班</span> <b>王小美</b><br><span class="soft">12/04 16:50–打卡下班</span></div>
+              <div class="sel" style="display:block"><span class="chip">換班</span> <b>李小華</b><br><span class="soft">12/10 李小華 E → 7-5；…</span></div>
+              <div class="sel" style="display:block"><span class="chip">請假</span> <b>張美玲</b><br><span class="soft">特休 12/21–12/23 整天</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="steps">
       <div class="step">
         <div class="txt">
           <div class="num sky">1</div>
           <h3>收到加班卡片，點「查看並決定」</h3>
-          <p>有人申請加班時，官方帳號會傳一張藍色標題的卡片給你，上面有日期、班別、加班時段和原因。</p>
+          <p>有人申請加班時，官方帳號會傳一張藍色標題的卡片給你，上面有日期、班別、加班時段和原因。寫「16:50–打卡下班」的，表示加班到實際打卡下班為止，加班費照打卡按分鐘算。</p>
           <p class="note">別人已經先決定了，畫面會顯示目前的結果，不用再按。自己的加班不能自己核准，要由其他審核人決定。</p>
         </div>
         <div class="phone" aria-hidden="true">
@@ -524,8 +746,8 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
                 <div class="in">
                   <span class="k blue">加班申請・需要主管決定</span>
                   <span class="name">王小美</span>
-                  <span class="row"><span>日期</span><span>2026-11-16</span></span>
-                  <span class="row"><span>加班</span><span>16:50–17:40（50 分）</span></span>
+                  <span class="row"><span>日期</span><span>2026-12-04</span></span>
+                  <span class="row"><span>加班</span><span>16:50–打卡下班</span></span>
                   <span class="row"><span>原因</span><span>病人延遲下機</span></span>
                 </div>
                 <div class="one"><span>查看並決定</span></div>
@@ -567,6 +789,70 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
           <li>護理長、組長的審核權限只限加班，提前下班仍照一般同仁的規則。</li>
         </ul>
       </div>
+      <div class="rule">
+        <h3>換班、改班、請假（主管）</h3>
+        <ul>
+          <li>收到卡片點進去，或從「待我審核」點進去，寫審核意見（選填）再按「准」或「不准」。</li>
+          <li>換班會顯示申請人有沒有勾「已取得對方同意」；請假有附證明照片的，點照片可以放大。</li>
+          <li>核准後系統班表立刻更新，「最新班表」檔案幾分鐘內跟著更新。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <span class="tag">人事組・主管</span>
+      <h2>人事調整：直接改別人的班</h2>
+      <p class="soft">給「班表管理」的人（人事組）和主管。月初的整份班表照舊在排班表 Excel 排；排好之後的臨時調整在這裡做，一般同仁可以跳過。</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="txt">
+          <div class="num peach">1</div>
+          <h3>打開整月班表，點要改的格子</h3>
+          <p>從「我的班表與申請」點「看整個月的班表（可調整）」。人事組可以切換護理師、行政、清潔的班表。點格子會看到這個人這個四週週期的<b>排定時數</b>和同職稱排名，放人休假時可以先找時數最多的人。</p>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:240px">
+            <div class="liff">
+              <div class="box">
+                <b>李小華　12/11（五）</b>
+                <div class="kv"><span class="soft">班別</span><span>11-5（11:00–17:00）</span></div>
+                <div class="kv"><span class="soft">四週時數</span><b>168 小時</b></div>
+                <span class="soft" style="font-size:11px">週期 11/29–12/26，護理師 14 人中第 2 多（最多 172 小時）</span>
+              </div>
+              <div class="box">
+                <b>調整這一格</b>
+                <span class="soft">改成</span><div class="sel"><span>off（休假）</span><span>▾</span></div>
+                <div class="ckline"><i></i>已徵得當事人同意</div>
+                <span class="soft">原因（選填）</span><div class="in">病人數減少</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="txt">
+          <div class="num peach">2</div>
+          <h3>勾「已徵得當事人同意」，按「確定調整」</h3>
+          <p><b>不用核准、立即生效</b>，系統會用 LINE 通知當事人，格子變黃底。調錯了可以在同一格按「撤銷這次調整」（只能撤銷最後一次），當事人也會收到通知。</p>
+          <ul>
+            <li>一定要先問過當事人才能勾。</li>
+            <li>不能調整自己（自己請用改班申請）、不能調整主管。</li>
+            <li>那天已經有請假（待決或已核准）的格子不能調整。</li>
+          </ul>
+        </div>
+        <div class="phone" aria-hidden="true">
+          <div class="screen" style="min-height:200px">
+            <div class="bar">員工官方帳號</div>
+            <div class="chat">
+              <div class="who">李小華收到</div>
+              <div class="bubble">📅 林組長 調整了您的班：<br>12/11 11-5 → off<br>原因：病人數減少<br>請依新的班別上班，有疑問請直接詢問。</div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -579,13 +865,20 @@ summary:focus-visible, a:focus-visible { outline: 3px solid var(--sky); outline-
       <details><summary>顯示「您今天沒有排班」</summary><p>班表上沒有你今天的班。臨時調班的話，請找管理者更新班表。</p></details>
       <details><summary>顯示「還沒到上班時間」或「已過表定下班時間」</summary><p>只能在自己的上班時段內申請。</p></details>
       <details><summary>顯示「可以同意的同仁只有 1 位」</summary><p>接下來在班、同職稱、會留守的同事不到 2 位，系統沒辦法核准，請直接問主管。</p></details>
-      <details><summary>顯示「您已經有一筆進行中的申請」</summary><p>同一時間只能有一筆。到「我的申請」查看進度，或先取消再重新申請。</p></details>
+      <details><summary>顯示「您已經有一筆進行中的申請」</summary><p>同一時間只能有一筆。到「我的班表與申請」查看進度，或先取消再重新申請。</p></details>
       <details><summary>30 分鐘到了還沒湊滿 2 人</summary><p>申請會自動失效，不會另外通知。晚一點可以再申請一次。</p></details>
       <details><summary>我的申請被「通知主管」了</summary><p>等主管決定，結果會由官方帳號通知你。你看不到是誰按的。</p></details>
-      <details><summary>一直沒收到核准通知</summary><p>到「我的申請」看狀態，也確認自己沒有封鎖員工官方帳號。</p></details>
-      <details><summary>加班顯示「不能和表定上班時間重疊」</summary><p>加班只算上班時間以外的部分。例如 7-5 的人，加班要從 16:50 以後開始填。</p></details>
+      <details><summary>一直沒收到核准通知</summary><p>到「我的班表與申請」看狀態，也確認自己沒有封鎖員工官方帳號。LINE 免費通知則數用完時也會收不到，結果仍然看得到。</p></details>
+      <details><summary>加班要選「到打卡下班」還是「自己填時間」？</summary><p>下班後留下來加班，選「到打卡下班」就好，不用估幾點走，加班費照實際打卡按分鐘算。午休加班、提早來的時段，或只想申請其中一段時間，才選「自己填時間」。</p></details>
+      <details><summary>加班顯示「不能和表定上班時間重疊」</summary><p>加班只算上班時間以外的部分。例如 7-5 的人，加班要從 16:50 以後開始填。選「到打卡下班」時，開始時間要在表定下班以後；午休加班請改選「自己填時間」。</p></details>
       <details><summary>加班顯示「只能補登 7 天內的加班」</summary><p>超過 7 天的加班，請直接找主管處理。</p></details>
-      <details><summary>加班的時間填錯了</summary><p>還沒審核前，到「我的申請」取消，再重新申請一筆。已經審核過的，請找主管。</p></details>
+      <details><summary>加班的時間填錯了</summary><p>還沒審核前，到「我的班表與申請」取消，再重新申請一筆。已經審核過的，請找主管。</p></details>
+      <details><summary>換班清單裡找不到某位同事</summary><p>只能和同職稱的同事換班，例如護理師不能和行政換。同職稱卻找不到的話，請找管理者確認綁定。</p></details>
+      <details><summary>換班、改班選不到想要的日期</summary><p>只能選系統已經有班表的月份（每天早上自動從排班表匯入），以及 7 天內補申請的日子。下個月的班表還沒出來，就要等排出來再申請。</p></details>
+      <details><summary>請假時段顯示要在上班時間內</summary><p>「幾點到幾點」只能請當天自己上班的時間。要請一整天或好幾天，請選「整天（可多天）」。</p></details>
+      <details><summary>請假證明忘了附</summary><p>到「我的班表與申請」，在那筆請假下面按「📷 補傳證明照片」。主管決定後也可以補，也可以直接拿給主管看。</p></details>
+      <details><summary>班表上別人的請假為什麼看不到假別？</summary><p>假別屬於個人隱私，只有本人和主管看得到，其他人只看到「請假」。</p></details>
+      <details><summary>主管核准了，排班表 Excel 怎麼沒變？</summary><p>原本的排班表不會被改。系統另外產生一份「最新班表」（換班改班黃底、請假淡藍底），核准後幾分鐘內更新；LINE 裡的班表頁則是立刻更新。</p></details>
       <details><summary>畫面出現「登入已過期」</summary><p>關掉小網頁，再從下方選單重新打開。</p></details>
     </div>
   </section>
