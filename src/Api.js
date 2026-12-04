@@ -224,7 +224,7 @@ function pendingForMe_(emp, now) {
   overtimes_().forEach(function (o) {
     if (o.status !== STATUS.SUPERVISOR || o.empId === emp.empId) return;
     out.push({ page: 'otDecide', id: o.id, kind: '加班', name: o.name,
-               what: md_(o.date) + ' ' + minToHm(o.start) + '–' + minToHm(o.end), at: when(o.createdMs), ms: o.createdMs });
+               what: md_(o.date) + ' ' + overtimeTimeText(o), at: when(o.createdMs), ms: o.createdMs });
   });
   if (sup) {
     changes_().forEach(function (c) {
@@ -417,7 +417,8 @@ function otSummary_(ot) {
   return {
     id: ot.id, name: ot.name, status: ot.status, date: ot.date,
     shift: ot.shiftStart !== null ? minToHm(ot.shiftStart) + '–' + minToHm(ot.shiftEnd) : '',
-    start: minToHm(ot.start), end: minToHm(ot.end), minutes: ot.end - ot.start, reason: ot.reason,
+    start: minToHm(ot.start), end: ot.untilPunch ? '' : minToHm(ot.end), untilPunch: !!ot.untilPunch,
+    minutes: ot.untilPunch ? null : ot.end - ot.start, reason: ot.reason,
     createdAt: ot.createdMs ? fmt_(new Date(ot.createdMs), 'MM/dd HH:mm') : '',
     decidedBy: ot.supervisorName || '',
     decidedAt: ot.decidedMs ? fmt_(new Date(ot.decidedMs), 'MM/dd HH:mm') : '',
@@ -474,18 +475,20 @@ function apiOtApply_(who, body) {
   var emp = requireEmployee_(who.userId);
   var now = now_(), cfg = settings_();
   var date = String(body.date || '');
-  var startMin = hmOrNaN_(body.start), endMin = hmOrNaN_(body.end);
+  var untilPunch = body.untilPunch === true;
+  var startMin = hmOrNaN_(body.start), endMin = untilPunch ? null : hmOrNaN_(body.end);
   var reason = String(body.reason || '').trim().slice(0, OT_REASON_MAX);
   var shift = /^\d{4}-\d{2}-\d{2}$/.test(date) ? myShiftOn_(emp.empId, date) : null;
   var all = overtimes_();
   // 重送保護：網路慢、視窗被關掉後再按一次送出，10 分鐘內同一時段的待審申請直接回傳原本那筆
   var dup = all.filter(function (o) {
-    return o.empId === emp.empId && o.date === date && o.start === startMin && o.end === endMin &&
+    return o.empId === emp.empId && o.date === date && o.start === startMin &&
+           o.untilPunch === untilPunch && (untilPunch || o.end === endMin) &&
            o.status === STATUS.SUPERVISOR && now.ms - o.createdMs < 10 * 60000;
   })[0];
   if (dup) return { overtime: otSummary_(dup), notified: 0, duplicate: true };
   var chk = checkCanApplyOvertime({
-    now: now, date: date, shift: shift, startMin: startMin, endMin: endMin, reason: reason,
+    now: now, date: date, shift: shift, startMin: startMin, endMin: endMin, untilPunch: untilPunch, reason: reason,
     backDays: cfg.otBackDays,
     existing: all.filter(function (o) { return o.empId === emp.empId && o.date === date; })
   });
@@ -498,14 +501,14 @@ function apiOtApply_(who, body) {
     id: id,
     empId: emp.empId, name: emp.name, date: date,
     shiftStart: shift ? shift.start : null, shiftEnd: shift ? shift.end : null,
-    start: startMin, end: endMin, reason: reason, createdMs: now.ms, status: STATUS.SUPERVISOR,
+    start: startMin, end: endMin, untilPunch: untilPunch, reason: reason, createdMs: now.ms, status: STATUS.SUPERVISOR,
     supervisorName: '', decidedMs: null
   };
   append_(TABLES.OT, {
     id: ot.id, empId: ot.empId, name: ot.name, date: ot.date,
     shiftStart: shift ? minToHm(shift.start) : '', shiftEnd: shift ? minToHm(shift.end) : '',
-    start: minToHm(startMin), end: minToHm(endMin), minutes: endMin - startMin,
-    reason: reason, createdAt: now.ms, status: ot.status
+    start: minToHm(startMin), end: untilPunch ? '' : minToHm(endMin), minutes: untilPunch ? '' : endMin - startMin,
+    untilPunch: untilPunch, reason: reason, createdAt: now.ms, status: ot.status
   });
   var sups = employees_().filter(function (e) {
     return isOtApprover_(e) && e.bindStatus === BIND.OK && e.userId && e.empId !== emp.empId;
@@ -562,7 +565,7 @@ function apiOtDecide_(who, body) {
     decisionNote: note
   });
   var applicant = findEmployee_(ot.empId);
-  var what = ot.date.slice(5).replace('-', '/') + ' ' + minToHm(ot.start) + '–' + minToHm(ot.end);
+  var what = ot.date.slice(5).replace('-', '/') + ' ' + overtimeTimeText(ot);
   push_(applicant && applicant.userId, [textMsg_((ok
     ? '✅ ' + sup.name + ' 已核准您的加班申請（' + what + '）。'
     : sup.name + ' 這次沒有核准您的加班申請（' + what + '）。') +

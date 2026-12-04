@@ -84,7 +84,7 @@
     return h('div', { class: 'card' },
       h('h2', null, dateLabel(o.date), ' ', badge(o.status)),
       row('班別', o.shift || '沒有排班'),
-      row('加班', o.start + '–' + o.end + '（' + o.minutes + ' 分）'),
+      row('加班', o.untilPunch ? o.start + '–打卡下班（以實際打卡為準）' : o.start + '–' + o.end + '（' + o.minutes + ' 分）'),
       row('原因', o.reason),
       row('申請時間', o.createdAt),
       o.decidedAt ? row(o.decidedBy + ' 決定', o.decidedAt) : null,
@@ -332,6 +332,23 @@
       var start = h('input', { type: 'time' });
       var end = h('input', { type: 'time' });
       var reason = h('textarea', { maxlength: '200', placeholder: '例如：病人延遲下機、交班事項多' });
+      // 結束時間兩種：到打卡下班（預設，加班費以實際打卡下班計算）、自己填時間
+      var untilPunch = true;
+      var segP = h('button', { type: 'button', class: 'seg on' }, '到打卡下班');
+      var segT = h('button', { type: 'button', class: 'seg' }, '自己填時間');
+      var endBox = h('div', null, h('label', null, '加班結束'), end);
+      var modeHint = h('p', { class: 'muted' });
+      var setMode = function (p) {
+        untilPunch = p;
+        segP.className = 'seg' + (p ? ' on' : '');
+        segT.className = 'seg' + (p ? '' : ' on');
+        endBox.style.display = p ? 'none' : '';
+        modeHint.textContent = p
+          ? '加班到幾點不用填，主管核准後以您實際打卡下班的時間計算（按分鐘）。'
+          : '填實際加班的時段，可以填到分鐘；午休加班請用這個。';
+      };
+      segP.addEventListener('click', function () { setMode(true); });
+      segT.addEventListener('click', function () { setMode(false); });
       var pick = function () {
         var x = byDate[dateSel.value];
         shiftInfo.textContent = x.shift
@@ -341,6 +358,7 @@
           : '當天沒有排班（休假加班）。';
         start.value = x.defaults.start;
         end.value = x.defaults.end;
+        setMode(x.defaults.untilPunch !== false);
       };
       dateSel.addEventListener('change', pick);
       pick();
@@ -354,25 +372,29 @@
         pick();
         start.value = draft.start || start.value;
         end.value = draft.end || end.value;
+        if (typeof draft.untilPunch === 'boolean') setMode(draft.untilPunch);
         reason.value = draft.reason || '';
         restored = msg('warn', '已還原上次還沒送出的內容，確認後再按送出。');
       }
       var keep = function () {
-        saveDraft(DRAFT, { date: dateSel.value, start: start.value, end: end.value, reason: reason.value });
+        saveDraft(DRAFT, { date: dateSel.value, start: start.value, end: end.value, untilPunch: untilPunch, reason: reason.value });
       };
       [dateSel, start, end, reason].forEach(function (el) {
         el.addEventListener('input', keep);
         el.addEventListener('change', keep);
       });
+      [segP, segT].forEach(function (el) { el.addEventListener('click', keep); });
 
       var btn = h('button', {
         onclick: function () {
-          if (!start.value || !end.value) return alert('請填寫加班開始與結束時間。');
+          if (!start.value) return alert('請填寫加班開始時間。');
+          if (!untilPunch && !end.value) return alert('請填寫加班結束時間，或選「到打卡下班」。');
           if (!reason.value.trim()) return alert('請填寫加班原因。');
           keep();
           btn.disabled = true;
           var done = busy('加班申請送出中…');
-          api('otApply', { date: dateSel.value, start: start.value, end: end.value, reason: reason.value })
+          api('otApply', { date: dateSel.value, start: start.value, end: untilPunch ? '' : end.value,
+                           untilPunch: untilPunch, reason: reason.value })
             .then(function (r) {
               done();
               clearDraft(DRAFT);
@@ -400,7 +422,8 @@
           row('姓名', d.employee.name),
           h('label', null, '日期'), dateSel, shiftInfo,
           h('label', null, '加班開始'), start,
-          h('label', null, '加班結束'), end,
+          h('label', null, '加班到幾點'), h('div', { class: 'segs' }, segP, segT), modeHint,
+          endBox,
           h('label', null, '原因'), reason,
           h('p', { class: 'muted' }, '可事前申請今天的加班，也可補登 ' + d.backDays + ' 天內的加班；送出後由主管或加班審核人（護理長、組長）核准。')),
         btn, closeButton());

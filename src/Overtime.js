@@ -38,15 +38,30 @@ function workSegments(shift) {
   return [[shift.start, shift.end]];
 }
 
-/** 表單的預設時段：有排班 → 表定下班起 30 分鐘；休假 → 空白。 */
+/**
+ * 表單的預設：開始 = 表定下班（休假 → 空白），結束預設「到打卡下班」（2026-12-04 使用者決定）。
+ * 原本預設表定下班起 30 分鐘，同仁多半沒改就送出，核准的加班幾乎都是半小時。
+ * 自填時段時結束欄空白，同仁自己填到分鐘。
+ */
 function overtimeDefaults(shift) {
-  if (!isWorking(shift)) return { start: '', end: '' };
-  return { start: minToHm(shift.end), end: minToHm(Math.min(shift.end + 30, 23 * 60 + 59)) };
+  return { start: isWorking(shift) ? minToHm(shift.end) : '', end: '', untilPunch: true };
+}
+
+/** 加班的結束（分鐘）：到打卡下班的申請還不知道幾點走，佔用到當天結束。 */
+var OT_DAY_END = 24 * 60;
+function overtimeEnd(ot) {
+  return ot.untilPunch ? OT_DAY_END : ot.end;
+}
+
+/** 加班時段文字，例如「17:30–18:12」「17:30–打卡下班」。 */
+function overtimeTimeText(ot) {
+  return minToHm(ot.start) + '–' + (ot.untilPunch ? '打卡下班' : minToHm(ot.end));
 }
 
 /**
  * 能不能送出加班申請。
- * ctx: {now, date, shift: 當天班表|null, startMin, endMin, reason, backDays, existing: [當天自己的加班]}
+ * ctx: {now, date, shift: 當天班表|null, startMin, endMin, untilPunch, reason, backDays, existing: [當天自己的加班]}
+ * untilPunch = 結束「到打卡下班」，不看 endMin，佔用到當天結束。
  * existing 的 start / end 是分鐘。回傳 {ok: true} 或 {ok: false, reason}
  */
 function checkCanApplyOvertime(ctx) {
@@ -55,10 +70,9 @@ function checkCanApplyOvertime(ctx) {
   if (ctx.date < addDays(ctx.now.date, -ctx.backDays)) {
     return { ok: false, reason: '只能補登 ' + ctx.backDays + ' 天內的加班，更早的請直接找主管。' };
   }
-  var s = ctx.startMin, e = ctx.endMin;
-  if (typeof s !== 'number' || typeof e !== 'number' || isNaN(s) || isNaN(e)) {
-    return { ok: false, reason: '請填寫加班開始與結束時間。' };
-  }
+  var s = ctx.startMin, e = ctx.untilPunch ? OT_DAY_END : ctx.endMin;
+  if (typeof s !== 'number' || isNaN(s)) return { ok: false, reason: '請填寫加班開始時間。' };
+  if (typeof e !== 'number' || isNaN(e)) return { ok: false, reason: '請填寫加班結束時間，或選「到打卡下班」。' };
   if (e <= s) return { ok: false, reason: '結束時間要晚於開始時間（不支援跨日加班）。' };
   if (!String(ctx.reason || '').trim()) return { ok: false, reason: '請填寫加班原因。' };
   var sh = ctx.shift;
@@ -67,14 +81,14 @@ function checkCanApplyOvertime(ctx) {
     if (s < work[k][1] && e > work[k][0]) {
       return { ok: false, reason: '加班時段不能和表定上班時間（' + work.map(function (w) {
         return minToHm(w[0]) + '–' + minToHm(w[1]);
-      }).join('、') + '）重疊。' };
+      }).join('、') + '）重疊。' + (ctx.untilPunch ? '「到打卡下班」要從表定下班以後開始；午休加班請選「自己填時間」。' : '') };
     }
   }
   var mine = ctx.existing || [];
   for (var i = 0; i < mine.length; i++) {
     var o = mine[i];
-    if (isLiveOvertime(o) && s < o.end && e > o.start) {
-      return { ok: false, reason: '和您當天另一筆加班申請（' + minToHm(o.start) + '–' + minToHm(o.end) + '）時段重疊。' };
+    if (isLiveOvertime(o) && s < overtimeEnd(o) && e > o.start) {
+      return { ok: false, reason: '和您當天另一筆加班申請（' + overtimeTimeText(o) + '）時段重疊。' };
     }
   }
   return { ok: true };

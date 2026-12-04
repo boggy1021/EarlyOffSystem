@@ -216,7 +216,7 @@ test('加班：表單 → 申請推播主管 → 主管核准 → 推播申請�
   assert.equal(form.data.days.length, 8);                 // 今天 + 補登 7 天
   assert.deepEqual(form.data.days[0], {
     date: '2026-11-10', shift: { start: '06:50', end: '16:50', breakStart: '', breakEnd: '' },
-    defaults: { start: '16:50', end: '17:20' }
+    defaults: { start: '16:50', end: '', untilPunch: true }
   });
   assert.equal(form.data.days[1].shift, null);
   assert.equal(call('uNew', 'otForm').data.bindStatus, '未綁定');
@@ -258,6 +258,28 @@ test('加班：表單 → 申請推播主管 → 主管核准 → 推播申請�
   assert.equal(call('uE1', 'otApply', { date: '2026-11-09', start: '08:00', end: '12:00', reason: '支援' }).ok, true);
   assert.match(call('uE1', 'otApply', { date: '2026-11-02', start: '08:00', end: '09:00', reason: 'x' }).error, /7 天內/);
   assert.equal(call('uE1', 'me').data.overtimes.length, 3);
+});
+
+test('加班：到打卡下班 → 結束與分鐘留白、推播與核准訊息寫「打卡下班」', () => {
+  const { ctx, call, at, pushes } = setup();
+  at('16:30');
+  const ap = call('uE1', 'otApply', { date: '2026-11-10', start: '16:50', end: '', untilPunch: true, reason: '病人延遲下機' });
+  assert.equal(ap.ok, true, ap.error);
+  assert.deepEqual([ap.data.overtime.untilPunch, ap.data.overtime.end, ap.data.overtime.minutes], [true, '', null]);
+  assert.match(pushText(pushes[0]), /16:50–打卡下班（以實際打卡為準）/);
+  const row = ctx.readAll_(ctx.TABLES.OT)[0];
+  assert.deepEqual([row.start, row.end, row.minutes, row.untilPunch], ['16:50', '', '', true]);
+  // 重按送出不會多一筆；之後的時段都和它重疊
+  assert.equal(call('uE1', 'otApply', { date: '2026-11-10', start: '16:50', untilPunch: true, reason: '病人延遲下機' }).data.duplicate, true);
+  assert.match(call('uE1', 'otApply', { date: '2026-11-10', start: '19:00', end: '20:00', reason: 'x' }).error, /16:50–打卡下班/);
+  const id = ap.data.overtime.id;
+  assert.match(call('uS1', 'me').data.pending.map((p) => p.what).join(), /11\/10 16:50–打卡下班/);
+  call('uS1', 'otDecide', { id, approve: true });
+  assert.match(pushText(pushes[pushes.length - 1]), /已核准您的加班申請（11\/10 16:50–打卡下班）/);
+  // 自己填時間照舊，可以填到分鐘
+  at('16:30');
+  const own = call('uE1', 'otApply', { date: '2026-11-09', start: '08:00', end: '08:47', untilPunch: false, reason: '支援' });
+  assert.equal(own.data.overtime.minutes, 47);
 });
 
 test('加班：推播在資料寫入後平行送出；網路慢重按送出不會多一筆', () => {
@@ -369,7 +391,7 @@ test('行政加班：午休可以申請、上班時間與 16:30–17:30 不行',
   at('18:30');
   const form = call('uA1', 'otForm').data.days[0];
   assert.deepEqual(form.shift, { start: '08:30', end: '17:30', breakStart: '12:30', breakEnd: '13:30' });
-  assert.deepEqual(form.defaults, { start: '17:30', end: '18:00' });
+  assert.deepEqual(form.defaults, { start: '17:30', end: '', untilPunch: true });
   const ot = (start, end) => call('uA1', 'otApply', { date: '2026-11-10', start, end, reason: '處理病歷' });
   assert.match(ot('08:30', '12:30').error, /08:30–12:30、13:30–17:30）重疊/);
   assert.match(ot('16:30', '17:30').error, /重疊/);        // 週二可以 16:30 走，但這段不能報加班

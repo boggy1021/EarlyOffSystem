@@ -58,7 +58,9 @@ var TABLES = {
       ['start', '加班開始', 'time'], ['end', '加班結束', 'time'], ['minutes', '加班分鐘'],
       ['reason', '原因'], ['createdAt', '申請時間', 'ts'], ['status', '狀態'],
       ['supervisorEmpId', '主管編號'], ['supervisorName', '主管姓名'], ['decidedAt', '決定時間', 'ts'],
-      ['decisionNote', '審核意見']
+      ['decisionNote', '審核意見'],
+      // 2026-12-04：結束「到打卡下班」時「是」，加班結束、加班分鐘留白，加班費程式用實際打卡下班
+      ['untilPunch', '到打卡下班', 'bool']
     ]
   },
   // 換班、改班、請假共用一張表（「類型」欄區分）。「異動內容」是換班／改班的格子異動（JSON）。
@@ -345,7 +347,7 @@ function ensureCols_(t, sh, header, obj) {
 function append_(t, obj) {
   delete READ_CACHE_[t.name];
   var sh = sheet_(t);
-  sh.appendRow(toRowArray_(t, header_(sh), obj));
+  sh.appendRow(toRowArray_(t, ensureCols_(t, sh, header_(sh), obj), obj));
 }
 
 function appendMany_(t, objs) {
@@ -503,7 +505,7 @@ function overtimeFromRow_(r) {
   return {
     _row: r._row, id: r.id, empId: r.empId, name: r.name, date: r.date,
     shiftStart: t(r.shiftStart), shiftEnd: t(r.shiftEnd), start: t(r.start), end: t(r.end),
-    reason: r.reason, createdMs: r.createdAt, status: r.status,
+    untilPunch: r.untilPunch === true, reason: r.reason, createdMs: r.createdAt, status: r.status,
     supervisorEmpId: r.supervisorEmpId, supervisorName: r.supervisorName, decidedMs: r.decidedAt,
     decisionNote: r.decisionNote || ''
   };

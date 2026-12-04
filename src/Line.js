@@ -168,7 +168,7 @@ function overtimeCard_(ot) {
           flexText_(ot.name, { weight: 'bold', size: 'xl', margin: 'md' }),
           flexRow_('日期', ot.date),
           flexRow_('班別', shift),
-          flexRow_('加班', minToHm(ot.start) + '–' + minToHm(ot.end) + '（' + (ot.end - ot.start) + ' 分）'),
+          flexRow_('加班', overtimeTimeText(ot) + (ot.untilPunch ? '（以實際打卡為準）' : '（' + (ot.end - ot.start) + ' 分）')),
           flexRow_('原因', ot.reason || '—')
         ]
       },
