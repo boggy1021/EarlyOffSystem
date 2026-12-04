@@ -181,6 +181,24 @@ test('改班：檢查代號、相同班別、還沒排班的月份、補申請�
   assert.equal(hm(shift('E3', '2026-11-11')), '06:50-14:50');
 });
 
+test('改班、人事調整可以選 7 點班的開門班（▲），核准後時段提早', () => {
+  const { call, shift, hm, ctx } = setup();
+  const codes = call('uE1', 'scForm').data.codes;
+  const op = codes.filter((c) => c.code.startsWith('▲'));
+  assert.deepEqual(op.map((c) => c.code), ['▲ 7-5', '▲ 7-3', '▲ 7-1']);
+  // 選單上的時段要和匯入解析（parseCode）算出來的一樣
+  for (const c of op) {
+    const p = ctx.parseCode(c.code.replace(' ', '\n'), '2026-11-11');
+    assert.equal(c.label, c.code + ' 開門（' + ctx.minToHm(p.start) + '–' + ctx.minToHm(p.end) + '）');
+  }
+  const r = call('uE3', 'scApply', { type: '改班', date: '2026-11-11', toCode: '▲ 7-3' });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(call('uS1', 'scDecide', { id: r.data.change.id, approve: true }).ok, true);
+  const p = ctx.parseCode('▲\n7-3', '2026-11-11');
+  assert.equal(hm(shift('E3', '2026-11-11')), ctx.minToHm(p.start) + '-' + ctx.minToHm(p.end));
+  assert.notEqual(hm(shift('E3', '2026-11-11')), '06:50-14:50');
+});
+
 test('請假（時段）：核准後提早下班，提前下班的同意資格跟著變', () => {
   const { call, shift, hm } = setup();
   assert.match(call('uE1', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '05:00', end: '07:00' }).error,

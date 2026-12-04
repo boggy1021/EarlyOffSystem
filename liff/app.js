@@ -617,7 +617,7 @@
       if (d.canAdjust && !person.me && day.date >= d.minDate) {
         var toSel = h('select', null, h('option', { value: '' }, '請選擇'),
           d.codes.filter(function (c) { return c !== cell.code; }).map(function (c) {
-            return h('option', { value: c }, c === 'off' ? 'off（休假）' : c);
+            return h('option', { value: c }, c === 'off' ? 'off（休假）' : c.indexOf('▲') === 0 ? c + '（開門）' : c);
           }));
         var agreed = h('input', { type: 'checkbox' });
         var reason = h('textarea', { maxlength: '200', placeholder: '例如：病人數減少' });

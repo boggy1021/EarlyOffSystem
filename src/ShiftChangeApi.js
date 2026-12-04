@@ -34,14 +34,25 @@ function cellInfo_(r) {
   };
 }
 
-/** 改班可以選的班別代號：護理師 = 班別表；行政、清潔 = V。 */
+/**
+ * 改班、人事調整可以選的班別代號：護理師 = 班別表＋早班的開門班（「▲ 7-5」）；行政、清潔 = V。
+ * 開門班只給最早上班的班別（7-5、7-3、7-1；排班表實際只有 ▲7-5、▲7-3、▲7-1，2026-12-04 使用者要求
+ * 改班能選開門班）。用「最早」判斷而不寫死時間，因為 11/1 起 7 點班改成 06:50 上班。
+ */
 function changeCodes_(role, date) {
   var staff = STAFF_SHIFTS[role];
   if (staff) return [{ code: 'V', label: 'V（' + staff.start + '–' + staff.end + '）' }];
-  var tbl = shiftTable(date).shifts;
-  return Object.keys(tbl).map(function (k) {
-    return { code: k, label: k + '（' + tbl[k][0] + '–' + tbl[k][1] + '）' };
+  var st = shiftTable(date), tbl = st.shifts, out = [], earliest = null;
+  Object.keys(tbl).forEach(function (k) {
+    out.push({ code: k, label: k + '（' + tbl[k][0] + '–' + tbl[k][1] + '）' });
+    if (earliest === null || tbl[k][0] < earliest) earliest = tbl[k][0];
   });
+  Object.keys(tbl).forEach(function (k) {
+    if (tbl[k][0] !== earliest) return;
+    out.push({ code: OPENER_MARK + ' ' + k, label: OPENER_MARK + ' ' + k + ' 開門（' +
+      minToHm(hmToMin(tbl[k][0]) + st.openerMin) + '–' + minToHm(hmToMin(tbl[k][1]) + st.openerMin) + '）' });
+  });
+  return out;
 }
 
 /** 表單需要的範圍：最早可補申請的日期、已排班的最後一天。 */
