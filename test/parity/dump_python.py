@@ -51,7 +51,14 @@ for sn in wb.sheetnames:
                 'base_start': p.base_start, 'note': p.note, 'unknown': p.unknown,
                 'date': d.isoformat(), 'name': loaders.norm_name(ws.cell(r, 1).value),
             }
-    py_rows = [r for r in config.SCHEDULE_ROWS if loaders.norm_name(ws.cell(r, 1).value)]
+    # 和 loaders.load_schedule 一樣：讀到「▲需來開門」「※」開頭的註腳就停
+    py_rows = []
+    for r in config.SCHEDULE_ROWS:
+        name = loaders.norm_name(ws.cell(r, 1).value)
+        if name.startswith(('▲', '※')):
+            break
+        if name:
+            py_rows.append(r)
     sheets.append({'sheet': sn, 'year': y, 'month': m, 'grid': grid, 'parsed': parsed, 'py_rows': py_rows})
 
 out_path.parent.mkdir(exist_ok=True)
