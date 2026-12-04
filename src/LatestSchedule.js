@@ -120,7 +120,11 @@ function writeLatestYear_(src, roc, cells, namesOf, folderId) {
                                    : String(values[pos.row][pos.col] || '');
         var withLeave = leaveCellText(text, c.tag, c.date);
         if (withLeave !== null) text = withLeave;
-        if (c.code !== null || withLeave !== null) rng.setValue(text);
+        if (c.code !== null || withLeave !== null) {
+          // 先設成純文字：不然「11-5」「7-3」會被試算表自動轉成日期（11/5），加班費程式就讀不懂（2026-12-04 發現）
+          rng.setNumberFormat('@');
+          rng.setValue(text);
+        }
         if (c.code !== null) res.changed++;
         if (c.tag) res.leaves++;
         rng.setBackground(c.bg);
