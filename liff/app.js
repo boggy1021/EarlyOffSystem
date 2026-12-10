@@ -257,7 +257,8 @@
   pages.mine = function () {
     return api('me').then(function (d) {
       if (d.bindStatus !== '已確認') return showBind(d);
-      var parts = [h('h1', null, '我的班表與申請'), pendingCard(d), weekCard(d), h('h2', null, '提前下班（今天）')];
+      var parts = [h('h1', null, '我的班表與申請'), pendingCard(d), weekCard(d), bankCard(d),
+                   h('h2', null, '提前下班（今天）')];
       if (!d.requests.length) parts.push(h('p', { class: 'muted' }, '今天還沒有申請。'));
       d.requests.forEach(function (r) {
         var active = r.status === '進行中' || r.status === '待主管決定';
@@ -552,6 +553,27 @@
   function cellClass(c) {
     return [c.kind ? 'edited' : '', c.leave ? 'leave' : '', c.code === 'off' && !c.leave ? 'off' : '']
       .filter(Boolean).join(' ');
+  }
+
+  /**
+   * 我的特休與庫存時數（2026-12-10）。資料是辦公室的加班費程式匯出的，一天更新一次，
+   * 所以卡片上寫「更新時間」。伺服器只會送本人的數字（看不到別人的）。
+   */
+  function bankCard(d) {
+    var b = d.bank;
+    if (!b) return null;
+    var num = function (v, unit) {
+      return v === null || v === undefined ? h('span', { class: 'muted' }, '—')
+        : h('span', null, h('b', { class: 'bank-n' }, String(v)), ' ' + unit);
+    };
+    var expiry = b.annualExpiry ? b.annualExpiry.replace(/-/g, '/') : '';
+    return h('div', { class: 'card bank' },
+      h('h2', null, '我的特休與庫存時數'),
+      h('div', { class: 'row' }, h('span', { class: 'k' }, '特休還可以休'), num(b.annualLeft, '天')),
+      expiry ? h('p', { class: 'muted small' }, expiry + ' 到期（到期沒休完要和人事確認）') : null,
+      h('div', { class: 'row' }, h('span', { class: 'k' }, '庫存時數'), num(b.hoursLeft, '小時')),
+      h('p', { class: 'muted small' },
+        (b.updatedAt ? '資料更新時間 ' + b.updatedAt + '　' : '') + '有疑問請找人事組或會計核對。'));
   }
 
   /** 「我的班表與申請」最上方：本週班表（今天起 7 天），點了看當月班表。 */

@@ -158,4 +158,8 @@ table.sched { border-collapse: separate; border-spacing: 0; font-size: 13px; lin
   background: #e08a00; color: #fff; font-size: 13px; text-align: center; }
 .pending-item { display: block; padding: 8px 0; border-top: 1px dashed var(--line); color: inherit; text-decoration: none; }
 .pending-item .kind { display: inline-block; padding: 0 6px; border-radius: 6px; background: #fff4e5; color: #8a4b00; font-size: 12px; }
+/* 我的特休與庫存時數（2026-12-10） */
+.bank { border-left: 4px solid #0b7285; }
+.bank .bank-n { font-size: 20px; }
+
 .small { font-size: 12px; }

@@ -196,6 +196,8 @@ function apiMe_(who) {
     changes: myRecentChanges_(emp, now, cfg),
     week: myWeek_(emp, now),
     canAdjust: isSchedManager_(emp),
+    // 特休與庫存時數（2026-12-10）：**只有本人那一列**，見 LeaveBalance.js 的 myBalance_
+    bank: myBalance_(emp),
     // 備援第 2 層（2026-12-02）：推播額度用完也能在這裡看到要決定的申請
     pending: isApprover_(emp) ? pendingForMe_(emp, now) : null,
     quotaText: isApprover_(emp) ? cfg.quotaText : ''

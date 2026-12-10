@@ -179,6 +179,12 @@ function autoImportMonths(today) {
 
 function cronImportSchedule() {
   clearReadCache_();
+  // 特休與庫存時數結餘（2026-12-10）：和班表一起匯入，兩邊互不影響（沒設檔案 ID 就什麼都不做）
+  try {
+    cronImportLeaveBalance();
+  } catch (e) {
+    console.warn('匯入假別結餘失敗', e);
+  }
   var baseId = extractDriveId_(settings_().scheduleFileId);
   if (!baseId) {
     textToSupervisors_('📅 班表自動匯入：「設定」表沒有「班表檔案ID」，請先手動匯入一次。');

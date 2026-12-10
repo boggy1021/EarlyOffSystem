@@ -79,6 +79,15 @@ var TABLES = {
       ['decisionNote', '審核意見']
     ]
   },
+  // 特休與庫存時數結餘（2026-12-10）：由加班費專案匯出到 Drive，每天自動匯入這張表。
+  // 員工在 LINE 只看得到**自己那一列**（myBalance_ 依綁定的員工比對姓名，前端拿不到別人的）。
+  BANK: {
+    name: '假別結餘',
+    cols: [
+      ['name', '姓名'], ['annualLeft', '特休剩餘'], ['annualExpiry', '特休到期日', 'date'],
+      ['hoursLeft', '庫存時數剩餘'], ['updatedAt', '更新時間']
+    ]
+  },
   SETTINGS: {
     name: '設定',
     cols: [['key', '項目'], ['value', '值'], ['desc', '說明']]
@@ -104,7 +113,9 @@ var SETTING_DEFAULTS = [
   ['上次產生最新班表', '', '最新班表的產生結果（系統寫入，不用改）'],
   ['快速讀取', '', '一次讀完所有表的狀態；寫著「失敗」代表系統變慢了，請在試算表選單執行「速度測試」（系統寫入，不用改）'],
   ['本月訊息用量', '', 'LINE 免費推播額度的本月用量，每小時更新（系統寫入，不用改）'],
-  ['額度提醒Email', '', '訊息用到 80%、用完時寄提醒到這個 Email（留白 = 寄給系統擁有者）']
+  ['額度提醒Email', '', '訊息用到 80%、用完時寄提醒到這個 Email（留白 = 寄給系統擁有者）'],
+  ['假別結餘檔案ID', '', '加班費程式產生的「假別結餘.xlsx」在 Drive 的檔案 ID 或網址（留白 = 不顯示特休與庫存時數）'],
+  ['上次匯入假別結餘', '', '每天自動匯入特休與庫存時數的結果（系統寫入，不用改）']
 ];
 
 function ss_() {
@@ -387,7 +398,9 @@ function settings_() {
     scheduleFileId: String(out['班表檔案ID'] || ''),
     lastAutoImport: String(out['上次自動匯入'] || ''),
     quotaText: String(out['本月訊息用量'] || ''),
-    quotaEmail: String(out['額度提醒Email'] || '').trim()
+    quotaEmail: String(out['額度提醒Email'] || '').trim(),
+    bankFileId: String(out['假別結餘檔案ID'] || ''),
+    lastBankImport: String(out['上次匯入假別結餘'] || '')
   };
 }
 
