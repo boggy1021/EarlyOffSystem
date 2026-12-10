@@ -11,7 +11,7 @@ function onOpen() {
     .addItem('安裝自動排程（逾時檢查、每日匯入班表）', 'installTriggers')
     .addItem('立即執行一次自動匯入', 'menuRunAutoImport')
     .addItem('立即產生最新班表（含換班、改班、請假標示）', 'menuRebuildLatest')
-    .addItem('匯入假別結餘（特休、庫存時數）…', 'menuImportLeaveBalance')
+    .addItem('設定加班費程式連線金鑰（特休、庫存時數）…', 'menuSetBankToken')
     .addItem('查看 LINE 訊息用量', 'menuCheckQuota')
     .addSeparator()
     .addItem('速度測試（看哪裡比較慢）', 'menuSpeedTest')

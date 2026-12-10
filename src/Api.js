@@ -30,8 +30,13 @@ var API_ACTIONS = {
   schedAdjust: function (w, b) { return apiSchedAdjust_(w, b); },
   schedUndo: function (w, b) { return apiSchedUndo_(w, b); },
   bindOptions: apiBindOptions_,
-  bind: apiBind_
+  bind: apiBind_,
+  // 加班費程式送特休、庫存時數進來（不是同仁的動作，用連線金鑰驗證，見 MACHINE_ACTIONS_）
+  bankPush: function (w, b) { return apiBankPush_(w, b); }
 };
+
+// 這些動作不是同仁從 LINE 來的，沒有 LIFF ID token；改用連線金鑰驗證（LeaveBalance.js）
+var MACHINE_ACTIONS_ = ['bankPush'];
 
 // 會用到提前下班申請狀態的動作，才需要先把逾時的申請改成已失效（加班、綁定不用，省一次讀表）
 var EXPIRY_ACTIONS_ = ['me', 'apply', 'shareCard', 'cancel', 'view', 'agree', 'report', 'decideView', 'decide'];
@@ -42,7 +47,9 @@ function handleApi_(body) {
   try {
     var fn = API_ACTIONS[body.action];
     if (!fn) throw apiError_('BAD_REQUEST', '未知的動作：' + body.action);
-    var who = verifyIdToken_(body.idToken);
+    var who = MACHINE_ACTIONS_.indexOf(body.action) >= 0
+      ? verifyMachineToken_(body.token)
+      : verifyIdToken_(body.idToken);
     var data = withLock_(function () {
       prefetchTables_();   // 一次讀完所有表（取得鎖之後才讀，資料才是最新的）
       if (EXPIRY_ACTIONS_.indexOf(body.action) >= 0) expireDue_();
