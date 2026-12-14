@@ -207,13 +207,16 @@ test('請假（時段）：核准後提早下班，提前下班的同意資格�
     /請選擇假別/);
   assert.match(call('uE1', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-12', start: '13:00', end: '16:50' }).error,
     /沒有排班/);
-  const r = call('uE1', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '16:50', covered: true });
+  // 2026-12-14：請假以 1 小時為單位
+  assert.match(call('uE1', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '16:50' }).error,
+    /1 小時為單位（目前是 3 小時 50 分）/);
+  const r = call('uE1', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '12:50', end: '16:50', covered: true });
   assert.equal(r.ok, true, r.error);
-  assert.equal(r.data.change.minutes, 230);
+  assert.equal(r.data.change.minutes, 240);
   assert.match(call('uE1', 'scApply', { type: '請假', leaveType: '病假', leaveMode: '時段', date: '2026-11-10', start: '15:00', end: '16:00' }).error, /重疊/);
   assert.equal(call('uE3', 'me').data.eligibleCount, 3);          // 甲、乙（11-5）、丁
   call('uS1', 'scDecide', { id: r.data.change.id, approve: true });
-  assert.equal(hm(shift('E1', '2026-11-10')), '06:50-13:00');
+  assert.equal(hm(shift('E1', '2026-11-10')), '06:50-12:50');
   // 15:00 甲已經請假離開，不能同意丙的提前下班
   const ap = call('uE3', 'apply');
   assert.equal(ap.ok, true, ap.error);
@@ -322,7 +325,7 @@ test('主管核准後標記要重產最新班表；不准不標記', () => {
   const r1 = call('uE3', 'scApply', { type: '改班', date: '2026-11-11', toCode: '11-5' });
   call('uS1', 'scDecide', { id: r1.data.change.id, approve: false });
   assert.equal(props.LATEST_SCHEDULE_DIRTY, undefined);
-  const r2 = call('uE3', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '16:50' });
+  const r2 = call('uE3', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '15:00' });
   call('uS1', 'scDecide', { id: r2.data.change.id, approve: true });
   assert.ok(props.LATEST_SCHEDULE_DIRTY);
 });

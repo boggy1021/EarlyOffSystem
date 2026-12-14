@@ -92,6 +92,44 @@ function apiBankPush_(who, body) {
   return { count: out.length };
 }
 
+// ── 給加班費程式：區間內的請假（2026-12-14，陳決定 LINE 的請假先讓加班費程式算）──────
+
+var LEAVE_LIST_MAX_DAYS = 120;   // 一次最多查幾天（防呆；加班費一次看一個四週區間）
+
+/**
+ * 加班費程式用連線金鑰取回 [from, to] 之間的請假（動作 leaveList，只讀）。
+ * 回傳已核准、待主管決定、已取消三種：
+ *   已核准 → 加班費程式先算進去；待主管決定 → 只提示；
+ *   已取消 → 核准後又被取消的，加班費那邊若已經登記了就提醒靜拿掉（已駁回的從來沒生效，不送）。
+ * 含假別（只給加班費程式，不會出現在最新班表或其他同仁的畫面）。
+ */
+function apiLeaveList_(who, body) {
+  var isDate = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); };
+  var from = String((body && body.from) || ''), to = String((body && body.to) || '');
+  if (!isDate(from) || !isDate(to) || to < from) throw apiError_('BAD_REQUEST', '日期區間不對。');
+  if (datesBetween(from, to).length > LEAVE_LIST_MAX_DAYS) {
+    throw apiError_('BAD_REQUEST', '一次最多查 ' + LEAVE_LIST_MAX_DAYS + ' 天。');
+  }
+  var wanted = [STATUS.APPROVED, STATUS.SUPERVISOR, STATUS.CANCELLED];
+  var out = [];
+  changes_().forEach(function (ch) {
+    if (ch.type !== CHANGE_TYPE.LEAVE || wanted.indexOf(ch.status) < 0) return;
+    // 已取消但從來沒被主管決定過（申請人自己在核准前取消）：從來沒生效，不送
+    if (ch.status === STATUS.CANCELLED && !ch.decidedMs) return;
+    var rg = leaveRange(ch);
+    if (rg.to < from || rg.from > to) return;
+    out.push({
+      id: ch.id, name: ch.name, empId: ch.empId, status: ch.status,
+      leaveType: ch.leaveType, leaveMode: ch.leaveMode, date: ch.date, dateTo: rg.to,
+      start: ch.start === null ? '' : minToHm(ch.start), end: ch.end === null ? '' : minToHm(ch.end),
+      minutes: ch.minutes || 0,
+      decidedAt: ch.decidedMs ? fmt_(new Date(ch.decidedMs), 'yyyy-MM-dd HH:mm') : '',
+      by: ch.supervisorName || ''
+    });
+  });
+  return { leaves: out, at: fmt_(new Date(), 'yyyy-MM-dd HH:mm') };
+}
+
 /** 選單：產生或設定加班費程式的連線金鑰。 */
 function menuSetBankToken() {
   var ui = SpreadsheetApp.getUi();

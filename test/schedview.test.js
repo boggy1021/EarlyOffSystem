@@ -205,15 +205,15 @@ test('人事調整：立即生效、通知當事人、本週班表與我的申�
 
 test('請假：別人只看到「請假」，本人看得到假別；有請假的那天不能調整', () => {
   const { call, cellOf } = setup();
-  const r = call('uE1', 'scApply', { type: '請假', leaveType: '病假', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '16:50' });
+  const r = call('uE1', 'scApply', { type: '請假', leaveType: '病假', leaveMode: '時段', date: '2026-11-10', start: '12:50', end: '16:50' });
   call('uS1', 'scDecide', { id: r.data.change.id, approve: true });
   const other = cellOf(call('uE2', 'schedView').data, '甲', '2026-11-10');
   assert.equal(other.leave, true);
   assert.equal(other.code, '7-5');
-  assert.equal(other.time, '06:50–13:00');
+  assert.equal(other.time, '06:50–12:50');
   assert.ok(!JSON.stringify(other).includes('病假'));
-  assert.equal(cellOf(call('uE1', 'schedView').data, '甲', '2026-11-10').items[0].text, '病假 13:00–16:50');
-  assert.equal(call('uE1', 'me').data.week[0].leaveText, '請假 13:00–16:50');
+  assert.equal(cellOf(call('uE1', 'schedView').data, '甲', '2026-11-10').items[0].text, '病假 12:50–16:50');
+  assert.equal(call('uE1', 'me').data.week[0].leaveText, '請假 12:50–16:50');
   assert.match(call('uE3', 'schedAdjust', { empId: 'E1', date: '2026-11-10', toCode: '11-5', agreed: true }).error, /有請假申請/);
   // 整天請假：那格顯示 off ＋請假
   const r2 = call('uE2', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '整天', date: '2026-11-12', dateTo: '2026-11-12' });
@@ -270,7 +270,7 @@ test('一次讀完所有表（batchGet）和一張一張讀的結果完全相同
   // 各種資料都放一些：提前下班申請、同意、加班、請假（含時段）、換班、人事調整、設定
   call('uE1', 'apply');
   call('uE2', 'otApply', { date: '2026-11-10', start: '17:00', end: '18:00', reason: '病人多' });
-  const lv = call('uE3', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '16:50' });
+  const lv = call('uE3', 'scApply', { type: '請假', leaveType: '特休', leaveMode: '時段', date: '2026-11-10', start: '13:00', end: '15:00' });
   call('uS1', 'scDecide', { id: lv.data.change.id, approve: true });
   call('uE3', 'schedAdjust', { empId: 'E2', date: '2026-11-11', toCode: '7-5', agreed: true });
   const before = stats.batchGets;

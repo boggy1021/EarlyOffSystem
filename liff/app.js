@@ -1008,7 +1008,7 @@
       };
       var updateDur = function () {
         var s = hmMin(start.value), e = hmMin(end.value);
-        dur.textContent = !isNaN(s) && !isNaN(e) && e > s ? '共 ' + durationText(e - s) + '（以半小時為單位較好）' : '';
+        dur.textContent = !isNaN(s) && !isNaN(e) && e > s ? '共 ' + durationText(e - s) + '（請假以 1 小時為單位，有午休的班會扣掉午休）' : '';
       };
       var updatePlan = function () {
         plan.innerHTML = '';

@@ -32,11 +32,13 @@ var API_ACTIONS = {
   bindOptions: apiBindOptions_,
   bind: apiBind_,
   // 加班費程式送特休、庫存時數進來（不是同仁的動作，用連線金鑰驗證，見 MACHINE_ACTIONS_）
-  bankPush: function (w, b) { return apiBankPush_(w, b); }
+  bankPush: function (w, b) { return apiBankPush_(w, b); },
+  // 加班費程式取回區間內的請假（只讀，2026-12-14）
+  leaveList: function (w, b) { return apiLeaveList_(w, b); }
 };
 
 // 這些動作不是同仁從 LINE 來的，沒有 LIFF ID token；改用連線金鑰驗證（LeaveBalance.js）
-var MACHINE_ACTIONS_ = ['bankPush'];
+var MACHINE_ACTIONS_ = ['bankPush', 'leaveList'];
 
 // 會用到提前下班申請狀態的動作，才需要先把逾時的申請改成已失效（加班、綁定不用，省一次讀表）
 var EXPIRY_ACTIONS_ = ['me', 'apply', 'shareCard', 'cancel', 'view', 'agree', 'report', 'decideView', 'decide'];

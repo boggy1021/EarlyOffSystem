@@ -33,7 +33,7 @@ function setup(withToken = true) {
   const call = (uid, action, extra = {}) =>
     post({ action, idToken: 'tok:' + uid, ...extra });
   env.clock.now = Date.UTC(2026, 11, 10, 7, 0);      // 12/10 15:00
-  return { ...env, push, call };
+  return { ...env, push, call, post };
 }
 
 test('送進來：寫進「假別結餘」、略過沒有姓名的、回傳只有筆數', () => {
@@ -108,4 +108,54 @@ test('別名也對得上；結餘表沒有這個人就不顯示卡片（bank = n
 test('還沒送過（工作表是空的）→ bank = null，畫面不顯示', () => {
   const { call } = setup();
   assert.equal(call('uE1', 'me').data.bank, null);
+});
+
+// ── 加班費程式取回請假清單（leaveList，2026-12-14）────────────────
+function addLeaves(ctx) {
+  ctx.appendMany_(ctx.TABLES.CHG, [
+    { id: 'L1', type: '請假', empId: 'E1', name: '甲', date: '2026-12-03', dateTo: '2026-12-04',
+      leaveType: '特休', leaveMode: '整天', status: '已核准', supervisorName: '主管', decidedAt: Date.UTC(2026, 11, 2) },
+    { id: 'L2', type: '請假', empId: 'E2', name: '乙', date: '2026-12-05', leaveType: '事假', leaveMode: '時段',
+      start: '13:00', end: '15:00', minutes: 120, status: '已核准', decidedAt: Date.UTC(2026, 11, 4) },
+    { id: 'L3', type: '請假', empId: 'E2', name: '乙', date: '2026-12-06', leaveType: '病假', leaveMode: '整天',
+      dateTo: '2026-12-06', status: '待主管決定' },
+    { id: 'L4', type: '請假', empId: 'E1', name: '甲', date: '2026-12-07', dateTo: '2026-12-07', leaveType: '事假',
+      leaveMode: '整天', status: '已取消', decidedAt: Date.UTC(2026, 11, 5) },        // 核准後被取消
+    { id: 'L5', type: '請假', empId: 'E1', name: '甲', date: '2026-12-08', dateTo: '2026-12-08', leaveType: '事假',
+      leaveMode: '整天', status: '已取消' },                                              // 自己在核准前取消
+    { id: 'L6', type: '請假', empId: 'E1', name: '甲', date: '2026-12-09', dateTo: '2026-12-09', leaveType: '事假',
+      leaveMode: '整天', status: '已駁回', decidedAt: Date.UTC(2026, 11, 5) },
+    { id: 'L7', type: '請假', empId: 'E1', name: '甲', date: '2027-01-09', dateTo: '2027-01-09', leaveType: '事假',
+      leaveMode: '整天', status: '已核准', decidedAt: Date.UTC(2026, 11, 5) },            // 區間外
+    { id: 'S1', type: '改班', empId: 'E1', name: '甲', date: '2026-12-03', edits: '[]', status: '已核准' }
+  ]);
+}
+
+test('leaveList：只送請假；已核准、待決、核准後取消，含假別與時段', () => {
+  const { ctx, post } = setup();
+  addLeaves(ctx);
+  const r = post({ action: 'leaveList', token: TOKEN, from: '2026-12-01', to: '2026-12-28' });
+  assert.equal(r.ok, true);
+  const got = plain(r.data.leaves);
+  assert.deepEqual(got.map((x) => x.id), ['L1', 'L2', 'L3', 'L4']);
+  assert.equal(got[0].dateTo, '2026-12-04');
+  assert.equal(got[0].leaveType, '特休');
+  assert.equal(got[1].start, '13:00');
+  assert.equal(got[1].end, '15:00');
+  assert.equal(got[1].minutes, 120);
+  assert.equal(got[2].status, '待主管決定');
+  assert.equal(got[3].status, '已取消');
+});
+
+test('leaveList：金鑰不對、日期不對都拒絕', () => {
+  const { ctx, post } = setup();
+  addLeaves(ctx);
+  const bad = post({ action: 'leaveList', token: 'y'.repeat(64), from: '2026-12-01', to: '2026-12-28' });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.code, 'TOKEN');
+  assert.equal(JSON.stringify(bad).includes('特休'), false);
+  assert.equal(post({ action: 'leaveList', token: TOKEN, from: '2026-12-28', to: '2026-12-01' }).ok, false);
+  assert.equal(post({ action: 'leaveList', token: TOKEN, from: '2026-01-01', to: '2026-12-31' }).ok, false);
+  // 同仁的 ID token 不能叫這個動作
+  assert.equal(post({ action: 'leaveList', idToken: 'tok:uE1', from: '2026-12-01', to: '2026-12-28' }).ok, false);
 });

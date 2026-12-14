@@ -17,6 +17,8 @@ var LEAVE_MODE = { HOURS: '時段', DAYS: '整天' };
 var OFF_CODE = 'off';
 var SC_REASON_MAX = 200;
 var LEAVE_MAX_DAYS = 62;
+// 「幾點到幾點」的請假以 1 小時為單位（2026-12-14 陳決定，下次勞資會議公告）：扣掉午休後要是整數小時
+var LEAVE_UNIT_MIN = 60;
 
 // 假別沿用加班費專案 corrections.py 的 LEAVE_TYPES；「天災停班」由主管登記、「扣時數」先不做，
 // 都不開放員工申請（2026-12-01 使用者決定）。
@@ -179,6 +181,12 @@ function checkCanApplyChange(ctx) {
                  minToHm(ctx.shift.end) + '）內。' };
       }
       if (!ctx.shift && ctx.date <= (ctx.maxDate || '')) return { ok: false, reason: '您當天沒有排班，不需要請假。' };
+      var lm = leaveMinutes(s, e, ctx.shift);
+      if (lm <= 0 || lm % LEAVE_UNIT_MIN) {
+        return { ok: false, reason: '請假以 1 小時為單位（目前是 ' + durationText(Math.max(0, lm)) +
+                 (ctx.shift && typeof ctx.shift.breakStart === 'number' ? '，已扣掉午休' : '') +
+                 '），請調整開始或結束時間。要請一整天請選「整天」。' };
+      }
       range = { from: ctx.date, to: ctx.date };
     } else if (ctx.leaveMode === LEAVE_MODE.DAYS) {
       if (!isDate(ctx.dateTo)) return { ok: false, reason: '請選擇最後一天。' };
