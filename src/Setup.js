@@ -105,6 +105,9 @@ function setupSheets() {
         rng.setDataValidation(SpreadsheetApp.newDataValidation()
           .requireValueInList(list, true).setAllowInvalid(false).build());
       }
+      // 「異動內容」是給程式讀的 JSON，人看「異動說明」就好（2026-12-21 使用者要求隱藏）。
+      // 依表頭名稱找欄，不寫死 J 欄。
+      if (c[0] === 'edits') sh.hideColumns(col);
     });
   });
 

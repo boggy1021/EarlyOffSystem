@@ -19,6 +19,7 @@ class FakeSheet {
   getLastColumn() { return this.width(); }
   getMaxRows() { return 1000; }
   setFrozenRows() {}
+  hideColumns() {}
   getName() { return this.name; }
   appendRow(row) { this.data.push(row.slice()); }
   getDataRange() { return this.getRange(1, 1, Math.max(1, this.data.length), Math.max(1, this.width())); }
